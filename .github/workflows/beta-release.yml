@@ -51,7 +51,7 @@ jobs:
           - os: windows-latest
             target: windows-x86_64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The update check compares releases against the version compiled in, so the
       # build takes its version from the tag; Cargo.toml's version never has to be bumped
@@ -113,7 +113,7 @@ jobs:
             tar -C target/release -cf out/binary.tar pustman
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: binary-${{ matrix.target }}
           path: out/binary.tar
@@ -124,9 +124,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: binary-linux-x86_64
           path: bin
@@ -163,7 +163,7 @@ jobs:
       - name: Package (.deb)
         run: scripts/package-deb.sh bin/pustman "$TAG" "out/pustman_${TAG#v}_amd64.deb"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-linux-x86_64
           path: out/*
@@ -174,9 +174,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: binary-windows-x86_64
           path: bin
@@ -201,7 +201,7 @@ jobs:
           & $iscc "/DAppVersion=$($env:TAG.TrimStart('v'))" "/DSourceDir=$PWD\bin" "/DOutputBase=pustman-$env:TAG-windows-x86_64-setup" installer/windows/pustman.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-windows-x86_64
           path: out/*
@@ -215,9 +215,9 @@ jobs:
     if: ${{ !cancelled() && vars.MSIX_IDENTITY_NAME != '' }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: binary-windows-x86_64
           path: bin
@@ -255,7 +255,7 @@ jobs:
           & $makeappx.FullName pack /d $stage /p "out/pustman-$env:TAG-windows-x86_64.msix" /o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: store-msix-x86_64
           path: out/*.msix
@@ -266,9 +266,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: binary-macos-arm64
           path: bin
@@ -294,7 +294,7 @@ jobs:
             scripts/sign-notarize-macos.sh dist/Pustman.app "out/$name.dmg"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-macos-arm64
           path: out/*
@@ -309,9 +309,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: package-*
