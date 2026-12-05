@@ -6,6 +6,7 @@ name: Beta release
 #   build           — compile each platform's release binary (the only slow step)
 #   package-linux   — tarball with the desktop-entry installer and icons
 #   package-windows — zip (the place for Authenticode signing later)
+#   package-msix    — Microsoft Store MSIX (workflow artifact only; needs MSIX_* repo variables)
 #   package-macos   — Pustman.app, Developer ID signing, .dmg and notarization (or the
 #                     ad-hoc zip without the signing secrets)
 #   publish         — create the pre-release if it does not exist, attach what was produced
@@ -190,6 +191,60 @@ jobs:
         with:
           name: package-windows-x86_64
           path: out/*
+          if-no-files-found: error
+
+  # Microsoft Store package. It is uploaded unsigned as a workflow artifact, not a release
+  # asset: the Store re-signs it after certification, and an unsigned MSIX won't sideload.
+  # Skipped until the Partner Center identity is stored in repository variables.
+  package-msix:
+    needs: build
+    if: ${{ !cancelled() && vars.MSIX_IDENTITY_NAME != '' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-windows-x86_64
+          path: bin
+
+      - name: Build the MSIX
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          tar -C bin -xf bin/binary.tar
+          # MSIX versions are four numbers and the Store needs the last one to be 0, so
+          # vMAJOR.MINOR.PATCH-beta.N becomes MAJOR.MINOR.(PATCH*100+N).0, and a stable
+          # vMAJOR.MINOR.PATCH becomes MAJOR.MINOR.(PATCH*100+99).0 so it sorts after its betas.
+          if ($env:TAG -notmatch '^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$') {
+            throw "tag $env:TAG is not vMAJOR.MINOR.PATCH[-beta.N]"
+          }
+          $build = [int]$Matches[3] * 100 + $(if ($Matches[4]) { [int]$Matches[4] } else { 99 })
+          $version = "$($Matches[1]).$($Matches[2]).$build.0"
+
+          $stage = "dist/msix"
+          New-Item -ItemType Directory -Force -Path $stage, out | Out-Null
+          Copy-Item -Recurse installer/windows/msix/Assets "$stage/Assets"
+          Copy-Item bin/pustman.exe "$stage/pustman.exe"
+          (Get-Content installer/windows/msix/AppxManifest.xml -Raw).
+            Replace('__IDENTITY_NAME__', $env:MSIX_IDENTITY_NAME).
+            Replace('__PUBLISHER_DISPLAY_NAME__', $env:MSIX_PUBLISHER_DISPLAY_NAME).
+            Replace('__PUBLISHER__', $env:MSIX_PUBLISHER).
+            Replace('__VERSION__', $version) | Set-Content "$stage/AppxManifest.xml" -Encoding utf8
+
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found in the Windows SDK" }
+          & $makeappx.FullName pack /d $stage /p "out/pustman-$env:TAG-windows-x86_64.msix" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-msix-x86_64
+          path: out/*.msix
           if-no-files-found: error
 
   package-macos:
