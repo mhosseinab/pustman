@@ -1,4 +1,4 @@
-; Inno Setup script for the Pustman Windows installer (.github/workflows/beta-release.yml,
+; Inno Setup script for the Pustman Windows installer (.github/workflows/release.yml,
 ; package-windows). Per-user install by default, so no administrator rights are needed;
 ; the installer offers an all-users install when run elevated.
 ;

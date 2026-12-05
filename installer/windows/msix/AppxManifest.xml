@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MSIX manifest for the Microsoft Store build (.github/workflows/beta-release.yml, package-msix).
+  MSIX manifest for the Microsoft Store build (.github/workflows/release.yml, package-msix).
   The __TOKENS__ are filled in by the workflow. Identity values must match the app reserved in
   Partner Center (Product identity page); the Store re-signs the package, so no certificate is needed.
 -->

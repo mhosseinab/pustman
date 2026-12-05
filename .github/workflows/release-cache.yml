@@ -1,7 +1,7 @@
 name: Release cache
 
 # Keeps a warm release-profile build cache on the default branch so beta tag builds
-# (beta-release.yml) restore it instead of compiling every dependency from scratch.
+# (release.yml) restore it instead of compiling every dependency from scratch.
 # A tag can only read caches saved on its own tag or on the default branch.
 
 on:

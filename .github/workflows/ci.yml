@@ -1,7 +1,7 @@
 name: CI
 
-# Pull requests into main and pushes to main. Other branches don't run it; a beta tag
-# runs it as a job of beta-release.yml, which publishes only if it passes.
+# Pull requests into main and pushes to main. Other branches don't run it; a v* tag
+# runs it as a job of release.yml, which publishes only if it passes.
 on:
   push:
     branches: [main]
