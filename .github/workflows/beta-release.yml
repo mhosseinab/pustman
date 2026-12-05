@@ -1,7 +1,9 @@
-name: Beta release
+name: Release
 
-# Builds the desktop app for a beta tag (`v*-beta*`) and publishes it as a GitHub
-# pre-release, in stages so a failure is retried without redoing the others:
+# Builds the desktop app for a `v*` tag and publishes it as a GitHub release: a tag with
+# a suffix (`v1.2.0-beta.3`) becomes a pre-release, a plain `v1.2.0` a full release. CI
+# (`ci.yml`) runs as the `check` job and nothing is published unless it passes. Stages, so
+# a failure is retried without redoing the others:
 #
 #   build           — compile each platform's release binary (the only slow step)
 #   package-linux   — tarball with the desktop-entry installer and icons
@@ -9,16 +11,14 @@ name: Beta release
 #   package-msix    — Microsoft Store MSIX (workflow artifact only; needs MSIX_* repo variables)
 #   package-macos   — Pustman.app, Developer ID signing, .dmg and notarization (or the
 #                     ad-hoc zip without the signing secrets)
-#   publish         — create the pre-release if it does not exist, attach what was produced
+#   publish         — create the release if it does not exist, attach what was produced
 #
 # A packaging or signing failure re-runs only that job and publish, never the compile.
-#
-# Push the tag, or create the pre-release in the UI: either works. Stable releases
-# (v<version> tags without -beta) stay a manual, human-smoked process.
+# Push the tag, or create the release in the UI: either works.
 
 on:
   push:
-    tags: ['v*-beta*']
+    tags: ['v*']
   release:
     types: [published]
 
@@ -36,7 +36,6 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   build:
-    if: github.event_name == 'push' || github.event.release.prerelease
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -325,11 +324,14 @@ jobs:
             exit 1
           fi
           notes="docs/releases/${TAG}.md"
+          # A tag with a suffix (v1.2.0-beta.3) is a pre-release; v1.2.0 is a full release.
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             if [ -f "$notes" ]; then
-              gh release create "$TAG" --verify-tag --prerelease --title "Pustman $TAG" --notes-file "$notes"
+              gh release create "$TAG" --verify-tag $prerelease --title "Pustman $TAG" --notes-file "$notes"
             else
-              gh release create "$TAG" --verify-tag --prerelease --title "Pustman $TAG" --generate-notes
+              gh release create "$TAG" --verify-tag $prerelease --title "Pustman $TAG" --generate-notes
             fi
           fi
           gh release upload "$TAG" out/* --clobber
