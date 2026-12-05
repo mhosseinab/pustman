@@ -32,6 +32,9 @@ env:
   TAG: ${{ github.event.release.tag_name || github.ref_name }}
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   build:
     if: github.event_name == 'push' || github.event.release.prerelease
     name: build (${{ matrix.target }})
@@ -298,9 +301,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [package-linux, package-windows, package-macos]
-    # Publish whatever platforms finished; the step fails only if nothing was produced.
-    if: ${{ !cancelled() }}
+    needs: [check, package-linux, package-windows, package-macos]
+    # Publish whatever platforms finished, but only after the check passed; the step
+    # fails if nothing was produced.
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
