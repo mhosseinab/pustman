@@ -5,7 +5,7 @@
 # Pustman
 
 **A native, GPU-accelerated API client written in Rust.**<br>
-The Postman workflow, without Electron, an account, or telemetry. Your workspace is plain files in your own Git repo.
+The Postman workflow, without Electron, an account, or telemetry. <br>Your workspace is plain files in your own Git repo.
 
 [![CI](https://github.com/mhosseinab/pustman/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mhosseinab/pustman/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/github/v/tag/mhosseinab/pustman?sort=semver&label=version)](https://github.com/mhosseinab/pustman/tags)
