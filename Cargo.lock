@@ -243,7 +243,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "api_model"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "base64 0.23.1",
  "hyper",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "collections_panel"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "environment_picker",
@@ -1399,7 +1399,7 @@ dependencies = [
 
 [[package]]
 name = "command_palette"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "gpui",
@@ -1444,7 +1444,7 @@ dependencies = [
 
 [[package]]
 name = "console"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "gpui",
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "design_fixture"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "environment_picker"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -2664,7 +2664,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 
 [[package]]
 name = "git"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "git",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "grpc_client"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "base64 0.23.1",
@@ -3254,7 +3254,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "history_panel"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -3376,7 +3376,7 @@ dependencies = [
 
 [[package]]
 name = "http_engine"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -3791,7 +3791,7 @@ dependencies = [
 
 [[package]]
 name = "integration_tests"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "base64 0.23.1",
@@ -5749,7 +5749,7 @@ dependencies = [
 
 [[package]]
 name = "pustman"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -5799,7 +5799,7 @@ dependencies = [
 
 [[package]]
 name = "pustman_actions"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "gpui",
  "serde",
@@ -6244,7 +6244,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "request_editor"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "console",
@@ -6328,7 +6328,7 @@ dependencies = [
 
 [[package]]
 name = "response_viewer"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -6729,7 +6729,7 @@ dependencies = [
 
 [[package]]
 name = "secrets"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "keyring",
  "thiserror 2.0.21",
@@ -6906,7 +6906,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "gpui",
@@ -7251,7 +7251,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "rusqlite",
@@ -7464,7 +7464,7 @@ dependencies = [
 
 [[package]]
 name = "text_input"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "futures",
  "gpui",
@@ -7476,7 +7476,7 @@ dependencies = [
 
 [[package]]
 name = "theme"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "gpui",
  "serde",
@@ -8024,7 +8024,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "futures",
  "gpui",
@@ -8151,7 +8151,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updates"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -8251,7 +8251,7 @@ dependencies = [
 
 [[package]]
 name = "variables"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "rand 0.10.4",
@@ -8556,7 +8556,7 @@ dependencies = [
 
 [[package]]
 name = "websocket_client"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "base64 0.23.1",
@@ -9243,7 +9243,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "anyhow",
  "api_model",
@@ -9264,7 +9264,7 @@ dependencies = [
 
 [[package]]
 name = "workspace_store"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "notify",

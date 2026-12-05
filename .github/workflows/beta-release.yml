@@ -49,6 +49,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The update check compares releases against the version compiled in, so the
+      # build takes its version from the tag; Cargo.toml's version never has to be bumped
+      # by hand before tagging.
+      - name: Set the workspace version from the tag
+        shell: bash
+        run: |
+          VERSION="${TAG#v}" perl -0pi -e 's/^version = "[^"]*"$/version = "$ENV{VERSION}"/m' Cargo.toml
+          # Refresh only the workspace members' own entries, so `--locked` still holds.
+          cargo metadata --format-version 1 > /dev/null
+          grep -m1 '^version = ' Cargo.toml
+
       - name: Install GPUI system libraries (Linux)
         if: runner.os == 'Linux'
         run: |

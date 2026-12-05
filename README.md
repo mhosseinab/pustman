@@ -125,9 +125,9 @@ Download a build for your platform from [Releases](https://github.com/mhosseinab
 
 | Platform | Package |
 | --- | --- |
-| 🐧 Linux x86_64 | tarball with a desktop-entry installer |
+| 🐧 Linux x86_64 | `.deb` for Debian/Ubuntu, or a `.tar.gz` with a desktop-entry installer |
 | 🍎 macOS (Apple silicon) | `.dmg` |
-| 🪟 Windows x86_64 | zip |
+| 🪟 Windows x86_64 | installer (`-setup.exe`) or `.zip` |
 
 ## Keyboard shortcuts
 
