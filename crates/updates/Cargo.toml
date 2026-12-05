@@ -1,0 +1,38 @@
+# crates/updates — the app's own version and the GitHub release check. The status
+# bar pill, release popover and the check's schedule sit on top of the domain
+# half: pick the release to offer, fetch through an `http_engine::Transport`, persist in `kv`.
+
+[package]
+name = "updates"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/updates.rs"
+
+[dependencies]
+anyhow.workspace = true
+gpui.workspace = true
+log.workspace = true
+pustman_actions.workspace = true
+api_model.workspace = true
+http_engine.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+settings.workspace = true
+storage.workspace = true
+tempfile.workspace = true
+ui.workspace = true
+url.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+http_engine = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+ui = { workspace = true, features = ["test-support"] }

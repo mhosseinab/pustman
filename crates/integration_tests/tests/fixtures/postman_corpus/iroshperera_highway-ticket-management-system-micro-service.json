@@ -1,0 +1,667 @@
+{
+	"info": {
+		"_postman_id": "1d218678-d7aa-4453-942a-c28f1ceb7a16",
+		"name": "highway-ticket-management-system",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "30946544"
+	},
+	"item": [
+		{
+			"name": "user",
+			"item": [
+				{
+					"name": "health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user/health",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user",
+								"health"
+							]
+						},
+						"description": "- Description: This endpoint is used to check the health status of the user API. It returns the current status of the service."
+					},
+					"response": []
+				},
+				{
+					"name": "Login",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"user_code\":\"U001\",\n    \"password\":\"1234\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user/login",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user",
+								"login"
+							]
+						},
+						"description": "- Description: This endpoint is used to login user."
+					},
+					"response": []
+				},
+				{
+					"name": "Save",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_code\": \"U001\",\n  \"name\": \"Irosh Perera\",\n  \"email\": \"irosh@gmail.com\",\n  \"contact\": \"0702811687\",\n  \"address\": \"112/1,Hokandara South,Hokandara\",\n  \"nic\": \"20000000000\",\n  \"registrationDate\": \"2024-07-01\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user"
+							]
+						},
+						"description": "- **Description**: This endpoint allows you to create a new user. Provide the necessary user details such as user_code, name, email, contact, address, nic, and registrationDate."
+					},
+					"response": []
+				},
+				{
+					"name": "Update",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"user_code\": \"U001\",\n  \"name\": \"Irosh Lashan Perera\",\n  \"email\": \"irosh@gmail.com\",\n  \"contact\": \"0702811687\",\n  \"address\": \"112/1,Hokandara South,Hokandara\",\n  \"nic\": \"20000000000\",\n  \"registrationDate\": \"2024-07-01\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user"
+							]
+						},
+						"description": "- Description: This endpoint updates the details of an existing user."
+					},
+					"response": []
+				},
+				{
+					"name": "Search",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user?user_code=U001",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user"
+							],
+							"query": [
+								{
+									"key": "user_code",
+									"value": "U001"
+								}
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a specific user by their user_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user?user_code=123456",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user"
+							],
+							"query": [
+								{
+									"key": "user_code",
+									"value": "123456"
+								}
+							]
+						},
+						"description": "- **Description**: This endpoint deletes a user by their user_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Get All",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/user/all",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"user",
+								"all"
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a all users."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "vehicle",
+			"item": [
+				{
+					"name": "health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle/health",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle",
+								"health"
+							]
+						},
+						"description": "- Description: This endpoint is used to check the health status of the vehicle API. It returns the current status of the service."
+					},
+					"response": []
+				},
+				{
+					"name": "Save",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"vehicle_code\": \"V001\",\n  \"number_plate\": \"ABC-1234\",\n  \"model\": \"Toyota Prius\",\n  \"fuel_type\": \"HYBRID\",\n  \"year\": \"2015\",\n  \"color\": \"White\",\n  \"user_code\": \"U001\"\n\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle"
+							]
+						},
+						"description": "- Description: This endpoint allows you to create a new vehicle. Provide the necessary vehicle details such as vehicle_code, number_plate, model, fuel_type, year, color, and user_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Search",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle?vehicle_code=V1234",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle"
+							],
+							"query": [
+								{
+									"key": "vehicle_code",
+									"value": "V1234"
+								}
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a specific vehicle by their vehicle_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle?vehicle_code=V1234",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle"
+							],
+							"query": [
+								{
+									"key": "vehicle_code",
+									"value": "V1234"
+								}
+							]
+						},
+						"description": "- Description: This endpoint deletes a vehicle by their vehicle_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Get All",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle/all",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle",
+								"all"
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a all vehicles."
+					},
+					"response": []
+				},
+				{
+					"name": "Update",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"vehicle_code\": \"V001\",\n  \"number_plate\": \"ABC-1234\",\n  \"model\": \"Toyota Prius\",\n  \"fuel_type\": \"HYBRID\",\n  \"year\": \"2015\",\n  \"color\": \"White\",\n  \"user_code\": \"U001\"\n\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/vehicle",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"vehicle"
+							]
+						},
+						"description": "- Description: This endpoint updates the details of an existing vehicle."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "ticket",
+			"item": [
+				{
+					"name": "Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/ticket/health",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"ticket",
+								"health"
+							]
+						},
+						"description": "- Description: This endpoint is used to check the health status of the ticket API. It returns the current status of the service."
+					},
+					"response": []
+				},
+				{
+					"name": "Search",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/ticket?ticket_code=T001",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"ticket"
+							],
+							"query": [
+								{
+									"key": "ticket_code",
+									"value": "T001"
+								}
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a specific ticket by their ticket_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/ticket?ticket_code=T001",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"ticket"
+							],
+							"query": [
+								{
+									"key": "ticket_code",
+									"value": "T001"
+								}
+							]
+						},
+						"description": "Description: This endpoint deletes a ticket by their ticket_code."
+					},
+					"response": []
+				},
+				{
+					"name": "Save",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ticket_code\": \"T001\",\n    \"vehicle_code\": \"V001\",\n    \"issueDate\": \"2023-06-28\",\n    \"issueTime\": \"10:00:00\",\n    \"startLocation\": \"Colombo\",\n    \"status\": \"AVAILABLE\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/ticket",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"ticket"
+							]
+						},
+						"description": "- Description: This endpoint allows you to create a new ticket. Provide the necessary ticket details such as ticket_code, vehicle_code, issueDate, issueTime, startLocation and status."
+					},
+					"response": []
+				},
+				{
+					"name": "Update",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"ticket_code\": \"T001\",\n    \"vehicle_code\": \"V001\",\n    \"issueDate\": \"2023-06-28\",\n    \"issueTime\": \"10:00:00\",\n    \"startLocation\": \"KOTTAWA\",\n    \"endLocation\":\"KAHATHUDUWA\",\n    \"endTime\":\"11:00:00\",\n    \"status\": \"AVAILABLE\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/ticket",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"ticket"
+							]
+						},
+						"description": "Description: This endpoint updates the details of an existing ticket."
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "payment",
+			"item": [
+				{
+					"name": "Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/payment/health",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"payment",
+								"health"
+							]
+						},
+						"description": "- Description: This endpoint is used to check the health status of the payment API. It returns the current status of the service."
+					},
+					"response": []
+				},
+				{
+					"name": "Save",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"payment_code\": \"P001\",\n    \"ticket_code\": \"T001\",\n    \"payment_date\": \"2024-06-28\",\n    \"payment_time\": \"14:30:00\",\n    \"price\": 99.99,\n    \"payment_type\": \"CARD\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/payment",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"payment"
+							]
+						},
+						"description": "- Description: This endpoint allows you to create a new payment. Provide the necessary payment details such as payment_code, ticket_code, payment_date, payment_time, price and payment_type."
+					},
+					"response": []
+				},
+				{
+					"name": "Update",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"payment_code\": \"P001\",\n    \"ticket_code\": \"T001\",\n    \"payment_date\": \"2024-06-28\",\n    \"payment_time\": \"14:30:00\",\n    \"price\": 99.99,\n    \"payment_type\": \"CARD\"\n}\n",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:8080/api/v1/payment",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"payment"
+							]
+						},
+						"description": "- Description: This endpoint updates the details of an existing payment."
+					},
+					"response": []
+				},
+				{
+					"name": "Get All",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/payment/all",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"payment",
+								"all"
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a all payments."
+					},
+					"response": []
+				},
+				{
+					"name": "Search",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8080/api/v1/payment?payment_code=P001",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8080",
+							"path": [
+								"api",
+								"v1",
+								"payment"
+							],
+							"query": [
+								{
+									"key": "payment_code",
+									"value": "P001"
+								}
+							]
+						},
+						"description": "- Description: This endpoint retrieves the details of a specific payments by their payments_code."
+					},
+					"response": []
+				}
+			]
+		}
+	]
+}

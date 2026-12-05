@@ -1,0 +1,3 @@
+# Per-run: response Time and Size values; date header value.
+470 280 180 20
+550 450 300 22

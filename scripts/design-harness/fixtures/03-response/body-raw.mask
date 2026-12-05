@@ -1,0 +1,2 @@
+# Per-run: response Time and Size values.
+470 280 180 20

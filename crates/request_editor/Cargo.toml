@@ -1,0 +1,69 @@
+# crates/request_editor — the request tab (PRD REQ-HTTP-01..04): the URL bar with the
+# method picker, and the `HttpRequest` draft behind it. Zed's workspace `Item`s are GPL:
+# this is our own composition of the `ui` and `text_input` primitives.
+
+[package]
+name = "request_editor"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/request_editor.rs"
+
+[dependencies]
+api_model.workspace = true
+graphql-parser.workspace = true
+console.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+gpui.workspace = true
+http_engine.workspace = true
+url.workspace = true
+percent-encoding.workspace = true
+log.workspace = true
+pustman_actions.workspace = true
+response_viewer.workspace = true
+secrets.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+storage.workspace = true
+text_input.workspace = true
+time.workspace = true
+theme.workspace = true
+ui.workspace = true
+variables.workspace = true
+workspace.workspace = true
+workspace_store.workspace = true
+# The WebSocket editor's session and the tokio runtime it runs on.
+gpui_tokio.workspace = true
+websocket_client.workspace = true
+# The gRPC editor — descriptors, reflection and unary calls; the app's network settings.
+grpc_client.workspace = true
+prost-reflect.workspace = true
+settings.workspace = true
+tonic.workspace = true
+
+[dev-dependencies]
+settings.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+http_engine = { workspace = true, features = ["test-support"] }
+secrets = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+storage.workspace = true
+# fix-input-box: the shared one-box field check.
+text_input = { workspace = true, features = ["test-support"] }
+ui = { workspace = true, features = ["test-support"] }
+# The WebSocket editor's tests run the echo server and a scripted ping server.
+websocket_client = { workspace = true, features = ["test-support"] }
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+# The gRPC editor's tests run grpc_client's in-process test server.
+grpc_client = { workspace = true, features = ["test-support"] }
+# gRPC-Web: the transport tests serve the test server behind tonic-web's `GrpcWebLayer`.
+tonic = { workspace = true, features = ["server"] }
+tonic-web.workspace = true

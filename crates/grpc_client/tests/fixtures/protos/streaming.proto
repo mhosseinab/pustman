@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package streaming;
+
+import "common/common.proto";
+
+service Echo {
+  rpc Unary (common.Ping) returns (common.Pong);
+  rpc ServerStream (common.Ping) returns (stream common.Pong);
+  rpc ClientStream (stream common.Ping) returns (common.Pong);
+  rpc Bidi (stream common.Ping) returns (stream common.Pong);
+}

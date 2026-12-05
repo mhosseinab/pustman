@@ -1,0 +1,15 @@
+# Repo rule: cargo uses at most 3 cores — 3 compile jobs and 3 test threads per invocation.
+# Cargo reads this from every checkout under the repo root.
+[build]
+jobs = 3
+
+[env]
+RUST_TEST_THREADS = "3"
+
+# Link the MSVC C runtime into pustman.exe, as Zed does: a dynamic CRT needs VCRUNTIME140.dll,
+# which many Windows machines lack, and the exe then fails to start.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

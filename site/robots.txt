@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mhosseinab.github.io/pustman/sitemap.xml

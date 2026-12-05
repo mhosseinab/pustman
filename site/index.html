@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pustman — free, open-source Postman alternative you share through Git</title>
+<meta name="description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta name="keywords" content="Postman alternative, open source API client, REST client, GraphQL client, WebSocket client, Socket.IO, Rust, GPUI, Git, Insomnia alternative, Bruno alternative">
+<link rel="canonical" href="https://mhosseinab.github.io/pustman/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0e1116">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pustman">
+<meta property="og:title" content="Pustman — the API client your team shares through Git">
+<meta property="og:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta property="og:url" content="https://mhosseinab.github.io/pustman/">
+<meta property="og:image" content="https://mhosseinab.github.io/pustman/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pustman request editor with the tagline: the API client your team shares through Git">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pustman — the API client your team shares through Git">
+<meta name="twitter:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta name="twitter:image" content="https://mhosseinab.github.io/pustman/og.png">
+<link rel="alternate" type="text/plain" title="LLM summary" href="https://mhosseinab.github.io/pustman/llms.txt">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Pustman", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "description": "Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.", "url": "https://mhosseinab.github.io/pustman/", "downloadUrl": "https://github.com/mhosseinab/pustman/releases", "codeRepository": "https://github.com/mhosseinab/pustman", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/pustman/og.png", "screenshot": "https://mhosseinab.github.io/pustman/screenshots/request-editor.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "keywords": "API client, Postman alternative, REST client, GraphQL client, WebSocket client, Rust, GPUI, Git, open source"}</script>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#0e1116; --panel:#151a21; --border:#262d38; --text:#e6e9ef; --muted:#9aa3b2; --accent:#f08a4b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color:var(--accent); }
+  .wrap { max-width:1160px; margin:0 auto; padding:0 24px; }
+  header { padding:72px 0 40px; text-align:center; }
+  header img.logo { width:88px; height:88px; }
+  h1 { font-size:48px; line-height:1.1; margin:16px 0 12px; letter-spacing:-0.02em; }
+  .lede { color:var(--muted); font-size:19px; max-width:720px; margin:0 auto 28px; }
+  .cta a { display:inline-block; margin:0 6px; padding:10px 18px; border-radius:6px; text-decoration:none; font-weight:600; }
+  .cta .primary { background:var(--accent); color:#1a0f08; }
+  .cta .secondary { border:1px solid var(--border); color:var(--text); }
+  .hero { margin:40px auto 0; }
+  .downloads { color:var(--muted); font-size:14px; margin:14px 0 0; }
+  figure { margin:0; }
+  figure img { width:100%; height:auto; display:block; border-radius:10px; border:1px solid var(--border); box-shadow:0 20px 60px rgba(0,0,0,.45); }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:40px 0 0; padding:0; list-style:none; }
+  .pills li { border:1px solid var(--border); background:var(--panel); border-radius:999px; padding:4px 12px; font-size:14px; color:var(--muted); }
+  section.feature { display:grid; grid-template-columns:1fr 1.6fr; gap:40px; align-items:center; padding:56px 0; border-top:1px solid var(--border); }
+  section.feature:nth-of-type(even) { grid-template-columns:1.6fr 1fr; }
+  section.feature:nth-of-type(even) .copy { order:2; }
+  .copy h2 { font-size:28px; line-height:1.2; margin:0 0 12px; }
+  .copy p { color:var(--muted); margin:0 0 12px; }
+  .copy ul { color:var(--muted); padding-left:20px; margin:0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); margin-bottom:8px; }
+  .tag.soon { color:#7aa2f7; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; padding:56px 0; border-top:1px solid var(--border); }
+  .gallery figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  .team { border-top:1px solid var(--border); padding:56px 0; text-align:center; }
+  .team h2 { font-size:34px; margin:0 0 12px; }
+  .team > p { color:var(--muted); max-width:760px; margin:0 auto 32px; font-size:18px; }
+  .team .cols { display:grid; grid-template-columns:repeat(4,1fr); gap:20px; text-align:left; }
+  .team .cols div { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:20px; }
+  .team h3 { margin:0 0 6px; font-size:17px; }
+  .team .cols p { color:var(--muted); margin:0; font-size:15px; }
+  @media (max-width:860px) { .team .cols { grid-template-columns:1fr; } }
+  .spare { background:var(--accent); color:#1a0f08; text-align:center; padding:10px 16px; font-size:15px; }
+  .spare a { color:#1a0f08; text-decoration:underline; }
+  .spare a.go { font-weight:700; margin-left:8px; }
+  .tokens .small { font-size:14px; }
+  footer { border-top:1px solid var(--border); padding:32px 0 56px; color:var(--muted); font-size:14px; text-align:center; }
+  @media (max-width:860px) {
+    h1 { font-size:36px; }
+    section.feature, section.feature:nth-of-type(even) { grid-template-columns:1fr; }
+    section.feature:nth-of-type(even) .copy { order:0; }
+    .gallery, .pair { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="spare">Like Pustman? Skip the coffee: <strong>spare some tokens.</strong> Point your AI coding agent at an <a href="https://github.com/mhosseinab/pustman/issues">open issue</a> and send a pull request. <a class="go" href="https://github.com/mhosseinab/pustman/issues">Pick an issue →</a></div>
+<div class="wrap">
+  <header>
+    <img class="logo" src="logo.svg" alt="Pustman logo">
+    <h1>Pustman</h1>
+    <p class="lede">The API client your whole team can share for free. Collections are plain files in a Git repository, so teammates collaborate the way they already do: clone, pull, commit, push. No accounts, no cloud sync, no per-seat bill.</p>
+    <p class="cta">
+      <a class="primary" id="dl-primary" href="https://github.com/mhosseinab/pustman/releases">Download</a>
+      <a class="secondary" href="https://github.com/mhosseinab/pustman">Source on GitHub</a>
+    </p>
+    <p class="downloads" id="downloads">
+      <span id="dl-version">v1.0.0-beta.4 (beta)</span> ·
+      <a data-os="mac" data-match="macos-arm64.dmg" href="https://github.com/mhosseinab/pustman/releases/download/v1.0.0-beta.4/pustman-v1.0.0-beta.4-macos-arm64.dmg">macOS (Apple silicon, .dmg)</a> ·
+      <a data-os="win" data-match="windows-x86_64-setup.exe" href="https://github.com/mhosseinab/pustman/releases/download/v1.0.0-beta.4/pustman-v1.0.0-beta.4-windows-x86_64-setup.exe">Windows installer</a> ·
+      <a data-match="windows-x86_64.zip" href="https://github.com/mhosseinab/pustman/releases/download/v1.0.0-beta.4/pustman-v1.0.0-beta.4-windows-x86_64.zip">Windows .zip</a> ·
+      <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/pustman/releases/download/v1.0.0-beta.4/pustman_1.0.0-beta.4_amd64.deb">Debian/Ubuntu .deb</a> ·
+      <a data-match="linux-x86_64.tar.gz" href="https://github.com/mhosseinab/pustman/releases/download/v1.0.0-beta.4/pustman-v1.0.0-beta.4-linux-x86_64.tar.gz">Linux .tar.gz</a> ·
+      <a href="https://github.com/mhosseinab/pustman/releases">All releases</a>
+    </p>
+    <figure class="hero"><img src="screenshots/request-editor.png" width="1280" height="800" alt="Pustman request editor with a 200 OK JSON response"></figure>
+    <ul class="pills">
+      <li>GPU-rendered (Vulkan · Metal · DX12)</li><li>Rust + GPUI, no Electron</li><li>Linux · macOS · Windows</li><li>HTTP · GraphQL · SSE · WebSocket · Socket.IO</li><li>Postman, OpenAPI &amp; Swagger import</li><li>Free team sharing via Git</li><li>OS keychain secrets</li><li>Dark &amp; light themes</li>
+    </ul>
+  </header>
+
+  <section class="team">
+    <h2>Team collaboration that costs $0 per seat</h2>
+    <p>Most API clients charge per user per month for sharing collections in a team workspace. In Pustman, sharing a collection is just pushing a Git repository. Any Git host works, including GitHub, GitLab, Bitbucket or your own server, and so do the access controls, code review and history you already have.</p>
+    <div class="cols">
+      <div><h3>Add a teammate</h3><p>Give them access to the repository. That's the whole onboarding.</p></div>
+      <div><h3>Review API changes</h3><p>Request changes go through pull requests like any other code, with readable diffs of deterministic JSON.</p></div>
+      <div><h3>Keep secrets out</h3><p>Secret values stay in each person's OS keychain. They never land in the repository, so sharing is safe by default.</p></div>
+      <div><h3>Own your data</h3><p>No vendor cloud and no lock-in. Your collections live next to the code they test, versioned with it.</p></div>
+    </div>
+  </section>
+
+  <section class="team gpu">
+    <h2>Rendered on your GPU, like a game engine</h2>
+    <p>Pustman isn't a web page in a browser wrapper. It's native Rust on GPUI, the UI framework behind the Zed editor, and every pixel of the window is drawn by your graphics card through Vulkan, Metal or DirectX 12.</p>
+    <div class="cols">
+      <div><h3>No Electron</h3><p>No bundled Chromium, no JavaScript runtime and no DOM. It's a single native binary.</p></div>
+      <div><h3>GPU-drawn UI</h3><p>Text, panels and response bodies are drawn as GPU primitives, so scrolling and resizing stay smooth.</p></div>
+      <div><h3>Huge data, flat cost</h3><p>Lists and logs are virtualized, so only visible rows are drawn. A realtime session holds 100,000 events in bounded memory, with large payloads spilled to disk.</p></div>
+      <div><h3>Async to the core</h3><p>Network, disk and Git work run off the UI thread, so a slow request never freezes the window.</p></div>
+    </div>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Workspaces</span>
+      <h2>Your API collection is a folder of files</h2>
+      <p>A workspace is a directory you can commit. Every request, folder and environment is saved as deterministic JSON with atomic writes, so diffs are small and reviews are readable.</p>
+      <ul><li>Open, create and switch workspaces from the title bar</li><li>Open recent, with a read-only mode for newer formats</li><li>Edits made on disk are picked up live</li></ul>
+    </div>
+    <figure><img src="screenshots/workspace-switcher.png" width="1280" height="800" loading="lazy" alt="Workspace switcher open in the title bar"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Request editor</span>
+      <h2>Everything a request needs, in one place</h2>
+      <p>Method, URL, query params, headers, body and auth, with tabs that stay out of your way. Paste a cURL command into the URL bar and it becomes a full request.</p>
+      <ul><li>Body modes: raw JSON with Beautify, form-data, URL-encoded and more</li><li>Per-request settings, including a clearly flagged TLS-verification switch</li><li>Unsaved and changed-on-disk states that never lose your work</li></ul>
+    </div>
+    <figure><img src="screenshots/curl-paste.png" width="1280" height="800" loading="lazy" alt="A cURL command pasted into the URL field becomes a request"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Variables &amp; environments</span>
+      <h2>{{variables}} that tell you where they come from</h2>
+      <p>Hover a variable to see its resolved value and which scope it came from. The narrowest scope wins, and unresolved variables are flagged before you send.</p>
+      <ul><li>Environment panel with a typed variables editor</li><li>Environment picker and quick-look in the status bar</li><li>Secret variables are stored in the OS keychain, never in the workspace</li></ul>
+    </div>
+    <div class="pair">
+      <figure><img src="screenshots/variable-popover.png" width="1280" height="800" loading="lazy" alt="Variable hover popover showing value and scope"></figure>
+      <figure><img src="screenshots/environments.png" width="1280" height="800" loading="lazy" alt="Environments panel with the variables editor"></figure>
+    </div>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Auth</span>
+      <h2>Auth helpers, including OAuth 2.0</h2>
+      <p>Bearer, Basic, API key, Digest, JWT, AWS SigV4 and OAuth 2.0, inherited from a folder or collection or set per request. Pustman warns when a secret is typed in plain text instead of referenced from the keychain.</p>
+    </div>
+    <figure><img src="screenshots/oauth2.png" width="1280" height="800" loading="lazy" alt="OAuth 2.0 auth tab with a valid token"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Response viewer</span>
+      <h2>Read responses, not raw bytes</h2>
+      <p>Pretty, Raw and Preview bodies, with find-in-body (Ctrl+F), headers, cookies and a timing timeline that breaks down DNS, connect, TLS and transfer.</p>
+      <ul><li>Server-sent events stream in as they arrive</li><li>Large bodies and invalid UTF-8 are handled without freezing the UI</li><li>Transport and TLS failures are explained, not just shown as error codes</li></ul>
+    </div>
+    <div class="pair">
+      <figure><img src="screenshots/timeline.png" width="1280" height="800" loading="lazy" alt="Response timing timeline"></figure>
+      <figure><img src="screenshots/sse.png" width="1280" height="800" loading="lazy" alt="Server-sent events streaming in the response pane"></figure>
+    </div>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">GraphQL</span>
+      <h2>GraphQL as a first-class request type</h2>
+      <p>Write the query and its variables side by side. Pustman fetches the schema by introspection and uses it for completion, hover docs and validation. When a document has several operations, pick the one to run; GraphQL errors are shown next to the data.</p>
+    </div>
+    <figure><img src="screenshots/graphql.png" width="1280" height="800" loading="lazy" alt="GraphQL editor with query and variables"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Realtime</span>
+      <h2>WebSocket and Socket.IO sessions</h2>
+      <p>Connect, send and watch messages in a live log. Socket.IO gets emits with acknowledgements and event listeners. Save messages you send often; sessions show up in the Console and History, with workspace variables and secrets applied.</p>
+    </div>
+    <figure><img src="screenshots/websocket.png" width="1280" height="800" loading="lazy" alt="WebSocket editor: JSON message composer above a live, filterable message log with one message expanded"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Keyboard first</span>
+      <h2>Every action is in the command palette</h2>
+      <p>Press Ctrl+Shift+P for any command, Ctrl+P to quick-open a request, and use per-platform keymaps for the rest. Every control is keyboard reachable.</p>
+    </div>
+    <figure><img src="screenshots/command-palette.png" width="1280" height="800" loading="lazy" alt="Command palette"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">History &amp; console</span>
+      <h2>See what you sent, and what went over the wire</h2>
+      <p>History keeps every request you sent; reopening one attaches it to the current workspace. The console logs each exchange, HTTP and realtime, redacts secrets and exports to HAR 1.2.</p>
+    </div>
+    <div class="pair">
+      <figure><img src="screenshots/history.png" width="1280" height="800" loading="lazy" alt="History panel"></figure>
+      <figure><img src="screenshots/console.png" width="1280" height="800" loading="lazy" alt="Console with request log"></figure>
+    </div>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Import</span>
+      <h2>Bring your collections and specs</h2>
+      <p>Import Postman v2.1 collections and environments, OpenAPI 3.0/3.1 and Swagger 2.0 specs; Pustman detects the format. The import report lists exactly what came across and what did not. Imported scripts never run without your opt-in.</p>
+    </div>
+    <figure><img src="screenshots/import-report.png" width="1280" height="800" loading="lazy" alt="Import report with a mixed result"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag">Git, built in</span>
+      <h2>Share, review and sync without leaving the app</h2>
+      <p>The Git panel lists changed requests by name, not by file path. Check the ones to include, write a message, commit, and push. Fetch, pull and branch switching are one click away (Ctrl+Shift+G).</p>
+      <p>Pull, push and authentication use the Git credentials you already have. There is nothing new to sign up for.</p>
+    </div>
+    <figure><img src="screenshots/git-panel.png" width="1280" height="800" loading="lazy" alt="The Git panel listing changed requests with a commit box"></figure>
+  </section>
+
+  <section class="feature">
+    <div class="copy">
+      <span class="tag soon">Coming next</span>
+      <h2>gRPC</h2>
+      <p>Unary and streaming calls from .proto files, descriptor sets or server reflection, with messages written as JSON. The engine is in; the editor is next.</p>
+    </div>
+    <div></div>
+  </section>
+
+
+  <section class="team tokens">
+    <h2>Don't buy us a coffee. Spare some tokens.</h2>
+    <p>Pustman is built in the open with AI coding agents, and its issues are written for them: most name the files to touch, the fix and the tests that must keep passing. Pick one, hand it to Claude Code, Codex, pi or whatever agent you use, and open a pull request.</p>
+    <p class="cta"><a class="primary" href="https://github.com/mhosseinab/pustman/issues">Browse open issues</a> <a class="secondary" href="https://github.com/mhosseinab/pustman/issues?q=is%3Aissue+is%3Aopen+label%3Alow">Small fixes (label: low)</a></p>
+    <p class="small">The repository ships its own agent guide (<a href="https://github.com/mhosseinab/pustman/blob/main/AGENTS.md">AGENTS.md</a>) and skills, so your agent knows the rules before it writes a line.</p>
+  </section>
+  <div class="gallery">
+    <figure><img src="screenshots/welcome.png" width="1280" height="800" loading="lazy" alt="Welcome screen"><figcaption>Welcome screen</figcaption></figure>
+    <figure><img src="screenshots/request-editor-light.png" width="1280" height="800" loading="lazy" alt="Request editor in the light theme"><figcaption>Light theme</figcaption></figure>
+    <figure><img src="screenshots/find-in-body.png" width="1280" height="800" loading="lazy" alt="Find in response body"><figcaption>Find in body</figcaption></figure>
+    <figure><img src="screenshots/cookies.png" width="1280" height="800" loading="lazy" alt="Manage cookies dialog"><figcaption>Cookie jar</figcaption></figure>
+  </div>
+</div>
+<footer>
+  <div class="wrap">Pustman is free software under the GPL-3.0. Screenshots are from the Pustman design reference. · <a href="https://github.com/mhosseinab/pustman">github.com/mhosseinab/pustman</a></div>
+</footer>
+<script>
+// Point the links at the newest release (betas included); the static links above are the fallback.
+(function () {
+  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux/.test(navigator.platform) ? 'linux' : null;
+  function primary() {
+    var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
+    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os]; }
+  }
+  primary();
+  fetch('https://api.github.com/repos/mhosseinab/pustman/releases?per_page=1')
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .then(function (releases) {
+      var release = releases[0]; if (!release) return;
+      document.querySelectorAll('#downloads a[data-match]').forEach(function (a) {
+        var asset = release.assets.find(function (x) { return x.name.endsWith(a.dataset.match); });
+        if (asset) a.href = asset.browser_download_url;
+      });
+      document.getElementById('dl-version').textContent = release.tag_name + (release.prerelease ? ' (beta)' : '');
+      primary();
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

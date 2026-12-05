@@ -1,0 +1,28 @@
+{
+  "theme": "system",
+  "ui_font_size": 16,
+  "buffer_font_size": 14,
+  "request": {
+    "timeout_ms": 30000,
+    "follow_redirects": true,
+    "max_redirects": 10,
+    "verify_tls": true,
+    "response_pretty_limit_mb": 10
+  },
+  "history_retention_days": 30,
+  "console_max_entries": 5000,
+  "network": {
+    "proxy": {
+      "mode": "system",
+      "no_proxy": []
+    },
+    "client_certificates": [],
+    "ca_bundle_path": null
+  },
+  "updates": {
+    "check": true,
+    "channel": null,
+    "skipped_version": null
+  },
+  "contribute_prompt": true
+}

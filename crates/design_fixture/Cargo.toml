@@ -1,0 +1,25 @@
+# Dev-only: seeds the deterministic "Commerce API" workspace and local store that the
+# design harness (scripts/design-harness) captures against the Figma boards. Not shipped.
+
+[package]
+name = "design_fixture"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "design_fixture"
+path = "src/design_fixture.rs"
+
+[dependencies]
+anyhow.workspace = true
+api_model.workspace = true
+http_engine.workspace = true
+pustman.workspace = true
+serde_json.workspace = true
+storage.workspace = true
+time = { workspace = true, features = ["macros"] }
+workspace_store.workspace = true

@@ -1,0 +1,731 @@
+{
+    "info": {
+        "_postman_id": "f221ab6c-498a-4824-bbd4-4be80da99581",
+        "name": "Birddog",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "Jobs",
+            "item": [
+                {
+                    "name": "jobs.list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/jobs/pipelines?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "jobs",
+                                "pipelines"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "jobs.pause",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "pipeline",
+                                    "value": "test",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/jobs/pipeline/pause",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "jobs",
+                                "pipeline",
+                                "pause"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "jobs.resume",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "pipeline",
+                                    "value": "test",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/jobs/pipeline/resume",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "jobs",
+                                "pipeline",
+                                "resume"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Plugin",
+            "item": [
+                {
+                    "name": "plugin.list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/plugins?server=default&filter[ressetable]=true&sort[pid]=desc",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "plugins"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                },
+                                {
+                                    "key": "filter[ressetable]",
+                                    "value": "true"
+                                },
+                                {
+                                    "key": "sort[pid]",
+                                    "value": "desc"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "plugin.workers",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/plugin/workers?server=default&plugin=jobs",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "plugin",
+                                "workers"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                },
+                                {
+                                    "key": "plugin",
+                                    "value": "jobs"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "plugin.reset",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "plugin",
+                                    "value": "http",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/plugin/reset",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "plugin",
+                                "reset"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "plugin.jobs",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/plugin/jobs?server=default&plugin=jobs",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "plugin",
+                                "jobs"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                },
+                                {
+                                    "key": "plugin",
+                                    "value": "jobs"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Server",
+            "item": [
+                {
+                    "name": "Servers.list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/servers",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "servers"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Servers.register",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "name",
+                                    "value": "local",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "address",
+                                    "value": "tcp://127.0.0.1:6002",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/server/register",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "server",
+                                "register"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Service",
+            "item": [
+                {
+                    "name": "Service.list",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/services?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "services"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Service.status",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/service/status?server=default&service=some_service_1",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "service",
+                                "status"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                },
+                                {
+                                    "key": "service",
+                                    "value": "some_service_1"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Service.restart",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "service",
+                                    "value": "some_service_1",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/service/restart",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "service",
+                                "restart"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Service.terminate",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "service",
+                                    "value": "some_service_1",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/service/terminate",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "service",
+                                "terminate"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Service.create",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "name",
+                                    "value": "service_name",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "command",
+                                    "value": "php app.php",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "process_num",
+                                    "value": "1",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "exec_timeout",
+                                    "value": "0",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "remain_after_exit",
+                                    "value": "false",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "restart_sec",
+                                    "value": "30",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/service/create",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "service",
+                                "create"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "TCP",
+            "item": [
+                {
+                    "name": "tcp.close",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "uuid",
+                                    "value": "47e26ba6-9ffb-4971-8b71-285de9db32f4",
+                                    "type": "default"
+                                },
+                                {
+                                    "key": "server",
+                                    "value": "default",
+                                    "type": "default"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/tcp/close",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "tcp",
+                                "close"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Config",
+            "item": [
+                {
+                    "name": "Config.get",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/rr/config?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "rr",
+                                "config"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Version.get",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/rr/version?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "rr",
+                                "version"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Metrics",
+            "item": [
+                {
+                    "name": "Metrics.get",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/metrics?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "metrics"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Metrics.range.getByKey",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    ""
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/metrics/go_threads/range?server=default",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "metrics",
+                                "go_threads",
+                                "range"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Metrics.getByKey",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    ""
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/metrics/go_gc_duration_seconds?server=default&tag[quantile]=0",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "metrics",
+                                "go_gc_duration_seconds"
+                            ],
+                            "query": [
+                                {
+                                    "key": "server",
+                                    "value": "default"
+                                },
+                                {
+                                    "key": "tag[quantile]",
+                                    "value": "0"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Settings",
+            "item": [
+                {
+                    "name": "Settings.get",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{server}}/api/settings",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "settings"
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Settings.store",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "settings[foo]",
+                                    "value": "bar",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{server}}/api/settings",
+                            "host": [
+                                "{{server}}"
+                            ],
+                            "path": [
+                                "api",
+                                "settings"
+                            ]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        }
+    ]
+}

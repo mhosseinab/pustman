@@ -1,0 +1,2 @@
+# Response time and size change per run.
+470 440 170 20

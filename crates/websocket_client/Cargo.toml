@@ -1,0 +1,51 @@
+# `websocket_client` — raw WebSocket and Socket.IO sessions (PRD §5.4–5.5). A domain
+# crate: no GPUI views. TLS is rustls with the crypto provider reqwest uses
+# (`tls_provider::ensure_crypto_provider`).
+
+[package]
+name = "websocket_client"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/websocket_client.rs"
+
+[dependencies]
+log.workspace = true
+rustls.workspace = true
+tokio-tungstenite.workspace = true
+# `connect`: the request model and events, the auth helper and the proxy/TLS
+# builders of the send path (`http_engine::session_network`), the keychain trait, and
+# the tokio runtime the session runs on.
+api_model.workspace = true
+base64.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+futures.workspace = true
+http_engine.workspace = true
+secrets.workspace = true
+tokio = { workspace = true, features = ["net", "time"] }
+url.workspace = true
+
+# `test_socketio_server`: a socketioxide server on hyper.
+hyper = { workspace = true, optional = true }
+hyper-util = { workspace = true, features = ["tokio"], optional = true }
+socketioxide = { workspace = true, optional = true }
+
+[features]
+test-support = ["dep:hyper", "dep:hyper-util", "dep:socketioxide"]
+
+[dev-dependencies]
+bytes.workspace = true
+futures.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tokio-rustls.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["tokio"] }
+socketioxide.workspace = true

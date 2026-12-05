@@ -1,0 +1,80 @@
+openapi: 3.1.0
+info:
+  title: Swagger Petstore
+  description: A sample API that uses a petstore as an example.
+  version: 1.0.0
+servers:
+  - url: "https://{region}.petstore.example/v1"
+    variables:
+      region:
+        default: eu
+  - url: https://staging.petstore.example/v1
+tags:
+  - name: pets
+    description: Everything about your pets
+  - name: store
+    description: Access to orders
+paths:
+  /pets:
+    get:
+      tags: [pets]
+      summary: List all pets
+      operationId: listPets
+      parameters:
+        - name: limit
+          in: query
+          description: How many items to return
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          required: true
+          schema:
+            type: string
+          example: available
+        - $ref: "#/components/parameters/TraceHeader"
+    post:
+      tags: [pets]
+      operationId: createPet
+  "/pets/{petId}":
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        description: The id of the pet
+        schema:
+          type: string
+    get:
+      tags: [pets, store]
+      summary: Info for a specific pet
+      operationId: showPetById
+    delete:
+      tags: [pets]
+  "/store/orders/{orderId}":
+    get:
+      tags: [store]
+      summary: Find an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: X-Request-Id
+          in: header
+          required: true
+          schema:
+            type: string
+  /health:
+    get:
+      summary: Health check
+components:
+  parameters:
+    TraceHeader:
+      name: X-Trace
+      in: header
+      required: false
+      schema:
+        type: string

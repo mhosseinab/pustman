@@ -1,0 +1,258 @@
+{
+  "info": {
+    "name": "Xapiand",
+    "description": "Xapiand is A Modern Highly Available Distributed RESTful Search and Storage Engine built for the Cloud and with Data Locality in mind.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Chai script",
+      "item": [
+        {
+          "name": "Counter",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "host": [
+                "{{domain}}"
+              ],
+              "path": [
+                "test",
+                "script",
+                "doc"
+              ],
+              "query": [
+                {
+                  "key": "commit",
+                  "value": null
+                },
+                {
+                  "key": "echo",
+                  "value": null
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"_id\": {\r\n        \"_type\": \"keyword\"\r\n    },\r\n    \"cnt\": {\r\n        \"_type\": \"integer\",\r\n        \"_value\": 0\r\n    },\r\n    \"_script\": {\r\n        \"_type\": \"script\",\r\n        \"_value\": \"_doc[\\\"cnt\\\"] = _old_doc[\\\"cnt\\\"] + 1\"\r\n    }\r\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Counter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "host": [
+                "{{domain}}"
+              ],
+              "path": [
+                "test",
+                "script",
+                "doc"
+              ],
+              "query": [
+                {
+                  "key": "volatile",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Response is success\", function() {",
+                  "    pm.response.to.be.success;",
+                  "});",
+                  "pm.test(\"Value is valid\", function() {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.cnt).to.equal(1);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Increase Counter",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "host": [
+                "{{domain}}"
+              ],
+              "path": [
+                "test",
+                "script",
+                "doc"
+              ],
+              "query": [
+                {
+                  "key": "commit",
+                  "value": null
+                },
+                {
+                  "key": "echo",
+                  "value": null
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n        \"_script\": {\r\n        \"_type\": \"script\",\r\n        \"_value\": \"_doc[\\\"cnt\\\"] = _old_doc[\\\"cnt\\\"] + 1\"\r\n    }\r\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Response is success\", function() {",
+                  "    pm.response.to.be.success;",
+                  "});",
+                  "pm.test(\"Value is valid\", function() {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.cnt).to.equal(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Using parameter",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "host": [
+                "{{domain}}"
+              ],
+              "path": [
+                "test",
+                "script-param",
+                "doc"
+              ],
+              "query": [
+                {
+                  "key": "commit",
+                  "value": null
+                },
+                {
+                  "key": "echo",
+                  "value": null
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"_id\": {\r\n        \"_type\": \"keyword\"\r\n    },\r\n    \"cnt\": {\r\n        \"_type\": \"integer\",\r\n        \"_value\": 0\r\n    },\r\n    \"_script\": {\r\n        \"_type\": \"script\",\r\n        \"_value\": \"_doc[\\\"cnt\\\"] = _old_doc[\\\"cnt\\\"] + increment\",\r\n        \"_params\": {\r\n            \"increment\": 2\r\n        }\r\n    }\r\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Response is success\", function() {",
+                  "    pm.response.to.be.success;",
+                  "});",
+                  "pm.test(\"Value is valid\", function() {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.cnt).to.equal(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Counter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "host": [
+                "{{domain}}"
+              ],
+              "path": [
+                "test",
+                "script-param",
+                "doc"
+              ],
+              "query": [
+                {
+                  "key": "volatile",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Response is success\", function() {",
+                  "    pm.response.to.be.success;",
+                  "});",
+                  "pm.test(\"Value is valid\", function() {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.cnt).to.equal(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "domain",
+      "value": "localhost:8880",
+      "type": "string"
+    }
+  ]
+}

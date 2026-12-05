@@ -1,0 +1,88 @@
+# crates/pustman — the app: the library holding the init order (`src/pustman.rs`) and the
+# thin window opener (`src/main.rs`). Every UI crate plugs into `pustman::init`, one line
+# per crate.
+
+[package]
+name = "pustman"
+version.workspace = true
+edition.workspace = true
+publish = false
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/pustman.rs"
+
+[[bin]]
+name = "pustman"
+path = "src/main.rs"
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+collections_panel.workspace = true
+command_palette.workspace = true
+console.workspace = true
+environment_picker.workspace = true
+git = { workspace = true, features = ["gpui"] }
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui_tokio.workspace = true
+hex.workspace = true
+sha2.workspace = true
+history_panel.workspace = true
+http_engine.workspace = true
+image.workspace = true
+pustman_actions.workspace = true
+request_editor.workspace = true
+response_viewer.workspace = true
+secrets.workspace = true
+settings.workspace = true
+smol.workspace = true
+storage.workspace = true
+text_input.workspace = true
+theme.workspace = true
+ui.workspace = true
+updates.workspace = true
+workspace.workspace = true
+api_model.workspace = true
+variables.workspace = true
+workspace_store.workspace = true
+
+[dev-dependencies]
+api_model.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+# Enabling `test-support` is what makes `FakeTransport` and `MemorySecretStore` visible
+# to this crate's tests: dev-dependencies unify features with the test build.
+http_engine = { workspace = true, features = ["test-support"] }
+secrets = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+time.workspace = true
+ui = { workspace = true, features = ["test-support"] }
+# The cookie wire's tests seed the jar through `CookieJar::store_response_cookies`, which
+# takes a `url::Url`.
+url.workspace = true
+variables.workspace = true
+# The GraphQL wire's loopback server answers with its own `errors[]` body, which
+# http_engine's echoing `TestServer` cannot, so the test serves it with hyper on the app's
+# tokio runtime.
+bytes.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio.workspace = true
+# The WebSocket wire connects the app's editor to websocket_client's loopback echo
+# server, which only `test-support` exposes.
+websocket_client = { workspace = true, features = ["test-support"] }
+# The gRPC wire reflects against and calls grpc_client's in-process test server,
+# which only `test-support` exposes.
+grpc_client = { workspace = true, features = ["test-support"] }
+# The gRPC-Web wire serves that test server behind tonic-web's `GrpcWebLayer`.
+futures.workspace = true
+tonic = { workspace = true, features = ["server"] }
+tonic-web.workspace = true

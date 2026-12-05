@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package common;
+
+message Ping {
+  string payload = 1;
+}
+
+message Pong {
+  string payload = 1;
+}

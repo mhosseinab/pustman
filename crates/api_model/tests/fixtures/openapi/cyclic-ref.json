@@ -1,0 +1,22 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Cyclic", "version": "1" },
+  "paths": {
+    "/loop": {
+      "get": {
+        "summary": "Loops",
+        "parameters": [
+          { "$ref": "#/components/parameters/A" },
+          { "name": "ok", "in": "query", "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/self": { "$ref": "#/paths/~1self" }
+  },
+  "components": {
+    "parameters": {
+      "A": { "$ref": "#/components/parameters/B" },
+      "B": { "$ref": "#/components/parameters/A" }
+    }
+  }
+}

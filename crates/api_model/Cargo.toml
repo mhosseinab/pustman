@@ -1,0 +1,27 @@
+[package]
+name = "api_model"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/api_model.rs"
+
+[dependencies]
+base64.workspace = true
+# `NO_PROXY` matching is reqwest's own (hyper-util's proxy matcher), so the settings'
+# `no_proxy` list means here exactly what it means on the wire. Pure: the matcher is
+# built from the list, never from the environment. `hyper` only names `Uri`.
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["client-proxy"] }
+percent-encoding.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# YAML OpenAPI/Swagger import parses into `serde_json::Value`.
+serde_yaml_ng.workspace = true
+shlex.workspace = true
+ulid.workspace = true
+url.workspace = true

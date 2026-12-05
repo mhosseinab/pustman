@@ -1,0 +1,18 @@
+# Pustman
+
+> Pustman is a free, open-source (GPL-3.0) desktop API client and Postman alternative, written in Rust on GPUI (the GPU-rendered UI framework behind the Zed editor). Collections are plain, deterministic JSON files in a Git repository, so teams share them through Git with no accounts and no per-seat licence. Secret values live in the OS keychain and never enter the repository.
+
+- Platforms: Linux, macOS, Windows. No Electron; the UI is drawn on the GPU (Vulkan, Metal, DirectX 12).
+- Protocols: HTTP/REST, GraphQL (schema-aware completion), Server-Sent Events, WebSocket, Socket.IO. gRPC engine in progress.
+- Auth: Bearer, Basic, API key, Digest, JWT, AWS SigV4, OAuth 2.0.
+- Import: Postman v2.1 collections and environments, OpenAPI 3.0/3.1, Swagger 2.0 (format auto-detected). Export: HAR 1.2 from the console.
+- Built-in Git panel: changed requests by name, stage, commit, fetch, pull, push, switch branch, using your existing Git credentials.
+- Other: {{variables}} with scopes, environments, cURL paste, history, console, command palette, dark and light themes.
+
+## Links
+
+- [Website](https://mhosseinab.github.io/pustman/)
+- [Source code](https://github.com/mhosseinab/pustman)
+- [Downloads (GitHub Releases)](https://github.com/mhosseinab/pustman/releases)
+- [Open issues](https://github.com/mhosseinab/pustman/issues): written for AI coding agents; most name the files to change, the fix and the tests to keep passing.
+- [Agent guide for contributors](https://github.com/mhosseinab/pustman/blob/main/AGENTS.md)

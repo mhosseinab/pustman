@@ -1,0 +1,52 @@
+{
+  "data": {
+    "__schema": {
+      "queryType": { "name": "Query" },
+      "mutationType": null,
+      "subscriptionType": null,
+      "types": [
+        {
+          "kind": "OBJECT",
+          "name": "Query",
+          "description": "Hand-written: one live field, one deprecated field.",
+          "fields": [
+            {
+              "name": "user",
+              "description": "The current user.",
+              "args": [],
+              "type": { "kind": "OBJECT", "name": "User", "ofType": null },
+              "isDeprecated": false,
+              "deprecationReason": null
+            },
+            {
+              "name": "me",
+              "description": null,
+              "args": [],
+              "type": { "kind": "OBJECT", "name": "User", "ofType": null },
+              "isDeprecated": true,
+              "deprecationReason": "Use `user`."
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "Role",
+          "description": null,
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            { "name": "ADMIN", "description": null, "isDeprecated": false, "deprecationReason": null },
+            { "name": "ROOT", "description": null, "isDeprecated": true, "deprecationReason": "Merged into ADMIN." }
+          ],
+          "possibleTypes": null
+        }
+      ],
+      "directives": []
+    }
+  }
+}

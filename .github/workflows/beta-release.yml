@@ -1,0 +1,266 @@
+name: Beta release
+
+# Builds the desktop app for a beta tag (`v*-beta*`) and publishes it as a GitHub
+# pre-release, in stages so a failure is retried without redoing the others:
+#
+#   build           — compile each platform's release binary (the only slow step)
+#   package-linux   — tarball with the desktop-entry installer and icons
+#   package-windows — zip (the place for Authenticode signing later)
+#   package-macos   — Pustman.app, Developer ID signing, .dmg and notarization (or the
+#                     ad-hoc zip without the signing secrets)
+#   publish         — create the pre-release if it does not exist, attach what was produced
+#
+# A packaging or signing failure re-runs only that job and publish, never the compile.
+#
+# Push the tag, or create the pre-release in the UI: either works. Stable releases
+# (v<version> tags without -beta) stay a manual, human-smoked process.
+
+on:
+  push:
+    tags: ['v*-beta*']
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-${{ github.event.release.tag_name || github.ref_name }}
+
+env:
+  TAG: ${{ github.event.release.tag_name || github.ref_name }}
+
+jobs:
+  build:
+    if: github.event_name == 'push' || github.event.release.prerelease
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-arm64
+          # Windows is newer than the others; a failure here never holds back their release.
+          - os: windows-latest
+            target: windows-x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GPUI system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libvulkan-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libdbus-1-dev
+
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      # Restores the release build warmed on the default branch (release-cache.yml); tag
+      # builds can only read caches from their own tag and the default branch, so they
+      # never save one themselves.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.target }}
+          save-if: false
+
+      - name: Build release
+        run: cargo build --release --locked -p pustman
+
+      # A dynamic CRT makes pustman.exe fail on machines without the VC++ redistributable
+      # ("VCRUNTIME140.dll was not found"); .cargo/config.toml links it statically.
+      - name: Check the exe needs no VC++ runtime DLL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("target/release/pustman.exe")
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          if ($text -match '(?i)vcruntime140|msvcp140') { Write-Error "pustman.exe imports the VC++ runtime DLL"; exit 1 }
+
+      # The release binary, tarred so its executable bit survives the artifact round trip.
+      - name: Stage the binary
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            tar -C target/release -cf out/binary.tar pustman.exe
+          else
+            tar -C target/release -cf out/binary.tar pustman
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.target }}
+          path: out/binary.tar
+          if-no-files-found: error
+
+  package-linux:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-x86_64
+          path: bin
+
+      - name: Package
+        run: |
+          tar -C bin -xf bin/binary.tar
+          name="pustman-${TAG}-linux-x86_64"
+          stage="dist/$name"
+          mkdir -p "$stage/scripts" "$stage/assets/pustman-icon-pack"
+          cp bin/pustman "$stage/pustman"
+          cp scripts/install-desktop-entry.sh "$stage/scripts/"
+          cp -R assets/pustman-icon-pack/linux "$stage/assets/pustman-icon-pack/"
+          cat > "$stage/README.txt" <<'EOF'
+          Pustman beta for Linux (x86_64)
+
+          Run:      ./pustman
+          Install the launcher entry and icon (optional):
+                    scripts/install-desktop-entry.sh ./pustman
+
+          Needs the usual GPUI desktop libraries: xkbcommon, wayland or X11, vulkan,
+          fontconfig, freetype. This is a beta: expect rough edges.
+          EOF
+          mkdir -p out
+          tar -C dist -czf "out/$name.tar.gz" "$name"
+
+      # The .deb derives Depends: from the libraries the binary links, so the runtime
+      # libraries must be installed here (the build job's runner had them).
+      - name: Install runtime libraries for Depends
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libxcb1
+
+      - name: Package (.deb)
+        run: scripts/package-deb.sh bin/pustman "$TAG" "out/pustman_${TAG#v}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-x86_64
+          path: out/*
+          if-no-files-found: error
+
+  package-windows:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-windows-x86_64
+          path: bin
+
+      - name: Package
+        shell: pwsh
+        run: |
+          tar -C bin -xf bin/binary.tar
+          $name = "pustman-$env:TAG-windows-x86_64"
+          $stage = "dist/$name"
+          New-Item -ItemType Directory -Force -Path $stage, out | Out-Null
+          Copy-Item bin/pustman.exe "$stage/pustman.exe"
+          "Pustman beta for Windows (x86_64)`r`n`r`nRun pustman.exe. The executable is not signed, so Windows SmartScreen may warn the first time.`r`nThis is a beta: expect rough edges." | Set-Content "$stage/README.txt"
+          Compress-Archive -Path $stage -DestinationPath "out/$name.zip" -Force
+
+      # Per-user installer: Start-menu entry, optional desktop icon, uninstaller.
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$($env:TAG.TrimStart('v'))" "/DSourceDir=$PWD\bin" "/DOutputBase=pustman-$env:TAG-windows-x86_64-setup" installer/windows/pustman.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-x86_64
+          path: out/*
+          if-no-files-found: error
+
+  package-macos:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-macos-arm64
+          path: bin
+
+      - name: Sign, notarize and package
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          tar -C bin -xf bin/binary.tar
+          scripts/bundle-macos.sh bin/pustman dist
+          mkdir -p out
+          name="pustman-${TAG}-macos-arm64"
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$APPLE_API_KEY_P8_BASE64" ]; then
+            # No Developer ID secrets: ship the ad-hoc signed app (Gatekeeper asks once).
+            echo "::notice::Developer ID secrets not set; shipping the ad-hoc signed zip"
+            ditto -c -k --keepParent dist/Pustman.app "out/$name.zip"
+          else
+            scripts/sign-notarize-macos.sh dist/Pustman.app "out/$name.dmg"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos-arm64
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [package-linux, package-windows, package-macos]
+    # Publish whatever platforms finished; the step fails only if nothing was produced.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: package-*
+          path: out
+          merge-multiple: true
+
+      - name: Create the pre-release if it does not exist, then attach the packages
+        run: |
+          if ! ls out/* >/dev/null 2>&1; then
+            echo "no platform packaged; nothing to publish" >&2
+            exit 1
+          fi
+          notes="docs/releases/${TAG}.md"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -f "$notes" ]; then
+              gh release create "$TAG" --verify-tag --prerelease --title "Pustman $TAG" --notes-file "$notes"
+            else
+              gh release create "$TAG" --verify-tag --prerelease --title "Pustman $TAG" --generate-notes
+            fi
+          fi
+          gh release upload "$TAG" out/* --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'

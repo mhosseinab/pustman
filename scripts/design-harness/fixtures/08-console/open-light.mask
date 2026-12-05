@@ -1,0 +1,2 @@
+# Response time and size of the live send (per-run values).
+1160 640 120 16
