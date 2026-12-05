@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1060" viewBox="0 0 1520 1060"><title>A. Developer workbench — original proposed layout blueprint</title><desc>Original precision layout proposal for a Postman redesign. This is not a current Postman screenshot or a finished Figma design. The app region is 1440 by 900. All labels remain SVG text. UI rendering font is Open Sans; code font is DejaVu Sans Mono.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1060" viewBox="0 0 1520 1060"><title>Developer workbench layout blueprint</title><desc>Layout blueprint for the Pustman workbench. The app region is 1440 by 900. All labels remain SVG text. UI rendering font is Open Sans; code font is DejaVu Sans Mono.</desc>
 <rect x="0" y="0" width="1520" height="1060" rx="0" fill="#F3F5F8"/>
 <text x="40" y="31" font-family="Open Sans" font-size="12" font-weight="700" fill="#526176" text-anchor="start" xml:space="preserve" letter-spacing="1.5">LAYOUT PROPOSAL  /  01</text>
 <text x="40" y="65" font-family="Open Sans" font-size="27" font-weight="600" fill="#142033" text-anchor="start" xml:space="preserve">A. Developer workbench</text>
@@ -60,7 +60,7 @@
 <text x="80" y="594" font-family="Open Sans" font-size="13" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Staging</text>
 <text x="80" y="630" font-family="Open Sans" font-size="13" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Production</text>
 <text x="64" y="818" font-family="Open Sans" font-size="12" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Team resources</text>
-<text x="64" y="842" font-family="Open Sans" font-size="12" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Cloud · Main · rev18</text>
+<text x="64" y="842" font-family="Open Sans" font-size="12" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Local · main · rev18</text>
 <rect x="296" y="48" width="1144" height="40" rx="0" fill="#171E28"/>
 <rect x="296" y="48" width="218" height="40" rx="0" fill="#0F141B"/>
 <rect x="296" y="86" width="218" height="2" rx="0" fill="#FF925C"/>
@@ -167,7 +167,7 @@
 <line x1="296" y1="840" x2="1440" y2="840" stroke="#344252" stroke-width="1"/>
 <text x="320" y="862" font-family="Open Sans" font-size="12" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Console  0</text>
 <text x="1416" y="862" font-family="Open Sans" font-size="12" font-weight="400" fill="#A8B4C4" text-anchor="end" xml:space="preserve">Saved to Commerce API</text>
-<text x="16" y="891" font-family="Open Sans" font-size="11" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Cloud collection</text>
+<text x="16" y="891" font-family="Open Sans" font-size="11" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Local collection</text>
 <text x="320" y="891" font-family="Open Sans" font-size="11" font-weight="400" fill="#A8B4C4" text-anchor="start" xml:space="preserve">Team context stays available without replacing the request task</text>
 <text x="1416" y="891" font-family="Open Sans" font-size="11" font-weight="400" fill="#A8B4C4" text-anchor="end" xml:space="preserve">Illustrative state</text>
 </g>

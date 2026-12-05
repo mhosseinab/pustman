@@ -1,4 +1,4 @@
-//! The request tab strip's tabs (pack S03, mockup section 1): Params / Auth / Headers /
+//! The request tab strip's tabs (design S03, mockup section 1): Params / Auth / Headers /
 //! Body / Settings, with the enabled-row count on Params and Headers and a "set" dot on
 //! Auth and Body. The badges are recomputed from the draft whenever it changes
 //! ([`RequestEditor::refresh_tab_badges`]), never in `render`; the "Cookies" link at the

@@ -3,8 +3,8 @@
 //! The "No response yet" heading took no colour of its own, so it inherited GPUI's
 //! default text colour — near-black, and near-invisible on the dark theme
 //! (`ds-dark-3-url-focus.png`). It is pinned here to the theme's body-text token
-//! (`text/primary` in the redesign pack's theme roles) and held to the contrast the
-//! pack's accessibility contract asks of normal text.
+//! (`text/primary` in the design reference's theme roles) and held to the contrast the
+//! design reference's accessibility contract asks of normal text.
 
 use gpui::TestAppContext;
 use theme::{ActiveTheme as _, Appearance, ThemeStore, contrast_ratio};
@@ -12,7 +12,7 @@ use ui::test_support::init_test;
 
 use crate::EMPTY_STATE_HEADING_COLOR;
 
-/// WCAG 2.2 AA for normal text — `01_specs/design_system.md`'s accessibility contract.
+/// WCAG 2.2 AA for normal text — `docs/design/design_system.md`'s accessibility contract.
 const MIN_TEXT_CONTRAST: f64 = 4.5;
 
 #[gpui::test]

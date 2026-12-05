@@ -1,5 +1,5 @@
 //! The response region is headed, and the facts under the heading read the way the
-//! blueprint's Response header shows them (`06_visuals/workbench_blueprint.svg`,
+//! blueprint's Response header shows them (`docs/design/workbench_blueprint.svg`,
 //! S05/R05): a "Response" title, the status as a pill carrying the code and its reason,
 //! and the time and size as labelled meta beside the pill — not bare numbers pinned to
 //! the far right edge. Every debug key here derives from the rendered text, so

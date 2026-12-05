@@ -5,9 +5,9 @@
 //! instead of one pixel count (`references/design-system.md` §3). The px values below are
 //! the sizes at the default `1rem = 16px`.
 //!
-//! Font families come from the redesign pack (`01_specs/design_tokens.json`): Inter for
+//! Font families come from the design reference (`docs/design/design_tokens.json`): Inter for
 //! UI text, JetBrains Mono for URLs, headers and bodies. A machine without those fonts
-//! falls back to the platform default through the text system; the pack's own fallbacks
+//! falls back to the platform default through the text system; the design reference's own fallbacks
 //! (DejaVu Sans / DejaVu Sans Mono) are what a Linux install resolves to.
 
 use gpui::{AbsoluteLength, App, FontWeight, Pixels, Rems, SharedString, Styled, px};
@@ -107,19 +107,19 @@ impl TextSize {
 }
 
 /// The size of a [`crate::Headline`] — screen and section titles. The largest maps to the
-/// redesign pack's 24 px workspace heading, the small ones to its 16 px section title.
+/// design reference's 24 px workspace heading, the small ones to its 16 px section title.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HeadlineSize {
     /// 14 px at the default scale.
     XSmall,
-    /// 16 px at the default scale (the pack's section title).
+    /// 16 px at the default scale (the design reference's section title).
     Small,
     /// 18 px at the default scale.
     #[default]
     Medium,
     /// 20 px at the default scale.
     Large,
-    /// 24 px at the default scale (the pack's workspace heading).
+    /// 24 px at the default scale (the design reference's workspace heading).
     XLarge,
 }
 

@@ -1254,7 +1254,7 @@ impl TextInput {
     /// (identify auth "without exposing credentials"). One mask per character —
     /// not per byte — keeps the masks countable against what was typed. A masked field
     /// paints one uniform run: highlight colours and the IME's composing underline
-    /// over masks would leak the shape of the value (pack S03 keeps secret reveal a
+    /// over masks would leak the shape of the value (design S03 keeps secret reveal a
     /// separate concern, and it is not this mode).
     pub fn with_masked(mut self) -> Self {
         self.masked = true;

@@ -1,5 +1,5 @@
 //! The URL row's controls share one height: the method and the URL field stand
-//! on one 32 px line — the pack's `density.compact-row` and preferred toolbar target —
+//! on one 32 px line — the design reference's `density.compact-row` and preferred toolbar target —
 //! and Send, under them, is as tall as the field it sends.
 
 use std::sync::Arc;

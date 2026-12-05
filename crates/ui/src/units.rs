@@ -1,5 +1,5 @@
 //! The single length conversion the design system needs. Everything is specified in
-//! pixels — the numbers the redesign pack and `references/design-system.md` state — but
+//! pixels — the numbers the design reference and `references/design-system.md` state — but
 //! rendered in rems, so sizes follow the user's font-size settings and the display's
 //! scale factor instead of one fixed pixel count.
 

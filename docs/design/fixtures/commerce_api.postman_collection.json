@@ -2,7 +2,7 @@
   "info": {
     "name": "Commerce API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Synthetic UI design fixture. No live credentials or working API. Import to inspect request structures and saved response examples. This is an HTTP-only collection for the initial cloud-review design."
+    "description": "Synthetic UI design fixture. No live credentials or working API. Import to inspect request structures and saved response examples."
   },
   "auth": {
     "type": "bearer",

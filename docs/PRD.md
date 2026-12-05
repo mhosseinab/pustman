@@ -394,7 +394,7 @@ HTTP 4xx and 5xx responses and non-OK gRPC statuses are **results, not errors**:
 
 ---
 
-## 9. Architecture mapping (adapts `AGENTS.md` › Proposed architecture)
+## 9. Architecture mapping (adapts `AGENTS.md` › Architecture)
 
 New crates relative to `AGENTS.md` are marked ★. Each protocol crate is a domain crate with no GPUI views, tested against fakes or local in-process servers.
 

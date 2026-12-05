@@ -15,7 +15,7 @@ use ui::{SelectNext, SelectPrevious};
 
 use crate::panel::PanelHandle;
 
-/// The left dock's width: the redesign pack's `layout.collectionSidebar`, 248 px.
+/// The left dock's width: the design reference's `layout.collectionSidebar`, 248 px.
 const LEFT_DOCK_WIDTH_PX: f32 = 248.;
 
 /// The icon rail's width: the workbench blueprint's 48 px activity rail.
@@ -40,7 +40,7 @@ pub(crate) fn init(cx: &mut App) {
 /// The rail's Help entry: its element id and test selector.
 pub(crate) const RAIL_HELP_ID: &str = "dock-rail-help";
 
-/// The bottom dock's height. The pack fixes no console height; REQ-UI-01/04 make docks
+/// The bottom dock's height. The design reference fixes no console height; REQ-UI-01/04 make docks
 /// resizable and persist their size, so until then the console sits in a 200 px strip.
 const BOTTOM_DOCK_HEIGHT_PX: f32 = 200.;
 

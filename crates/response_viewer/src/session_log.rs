@@ -94,7 +94,7 @@ pub fn dropped_notice(dropped: usize) -> Option<String> {
     }
 }
 
-/// Every line of the log is this tall: the redesign pack's `compact-row`.
+/// Every line of the log is this tall: the design reference's `compact-row`.
 const ROW_HEIGHT_PX: f32 = 32.;
 /// The widest the fixed columns get, so the preview starts at the same place on every row.
 const TIME_COLUMN_PX: f32 = 96.;

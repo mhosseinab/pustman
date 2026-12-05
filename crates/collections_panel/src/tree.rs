@@ -72,7 +72,7 @@ const ACCENT_BAR_PX: f32 = 3.;
 /// The panel's stable id: its dock selector entry and its hitbox.
 pub const PANEL_ID: &str = "collections";
 
-/// One row's height — the redesign pack's compact row (`design_tokens.json` › density),
+/// One row's height — the design reference's compact row (`design_tokens.json` › density),
 /// which is what a navigation list of one-line rows draws at.
 pub(crate) const ROW_HEIGHT_PX: f32 = 32.;
 

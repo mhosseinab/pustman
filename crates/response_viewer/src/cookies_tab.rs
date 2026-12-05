@@ -20,7 +20,7 @@
 //! `Decision:` a boolean attribute shows as a flag pill (icon and word together,
 //! REQ-NFR-06) and an attribute the `Set-Cookie` header did not set leaves its cell
 //! blank — a table read by scanning, not one filled with placeholder marks (S05/R05,
-//! `docs/postman_redesign_pack/01_specs/design_system.md`). What a copy takes is
+//! `docs/design/design_system.md`). What a copy takes is
 //! unchanged: the words the header said, marks included.
 //!
 //! Cookie values are secrets (PRD §7): nothing here logs or debug-prints them, and

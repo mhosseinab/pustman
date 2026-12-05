@@ -23,7 +23,7 @@ use crate::units::px_to_rems;
 /// The key context the tab bar answers the keyboard in; [`crate::init`] binds the arrows.
 pub(crate) const TAB_BAR_CONTEXT: &str = "TabBar";
 
-/// The height of the request tab row: the redesign pack's `layout.requestTabs`, 40 px.
+/// The height of the request tab row: the design reference's `layout.requestTabs`, 40 px.
 const TAB_BAR_HEIGHT_PX: f32 = 40.;
 /// A section tab strip's height: the Figma Components page's `Tab/Section` set is 36 px
 /// tall, and the bar is exactly as tall as the tabs it holds.
@@ -79,7 +79,7 @@ impl TabBar {
 
     /// Draw the bar as section tabs inside an editor (Params…Settings, Body/Headers…):
     /// no band behind them, room around each label, and an accent underline under the
-    /// active one (pack `workbench_blueprint.svg`). Pane tabs keep the default look.
+    /// active one (design `workbench_blueprint.svg`). Pane tabs keep the default look.
     pub fn section(mut self) -> Self {
         self.style = TabStyle::Section;
         self

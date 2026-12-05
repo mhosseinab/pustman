@@ -47,7 +47,7 @@ mod match_key_tests;
 mod menu_tests;
 
 /// The label of the first-class "No environment" option: picking it clears the stored
-/// selection (pack screen S07's "No active environment" state). It is also what the
+/// selection (design screen S07's "No active environment" state). It is also what the
 /// status bar's active-environment readout shows while none is active — one concept, one
 /// string.
 pub const NO_ENVIRONMENT_LABEL: &str = "No environment";
@@ -73,7 +73,7 @@ const NOT_WIRED_MESSAGE: &str =
 /// One [`Global`] for the whole app, not one per window: the app's wire installs it
 /// once per app (every window's opener reads that same copy when the action fires), so
 /// replacing it after a change keeps every picker current. `Decision:` it stays
-/// app-wide for v1's one workspace (REQ-VAR-08, pack S07/R07); scoping it per window is
+/// app-wide for v1's one workspace (REQ-VAR-08, design S07/R07); scoping it per window is
 /// the follow-up that must land before multi-window.
 #[derive(Clone)]
 pub struct SelectorInputs {
@@ -297,7 +297,7 @@ impl PickerDelegate for EnvironmentSelector {
             .w_full()
             .min_w_0()
             .gap(DynamicSpacing::Base04.rems(cx))
-            // The current choice is marked before the user changes anything (pack screen
+            // The current choice is marked before the user changes anything (design screen
             // screen S07 shows the active environment), in a fixed slot at the start of the row
             // (mockup section 6) so the names line up whichever row carries it.
             .child(

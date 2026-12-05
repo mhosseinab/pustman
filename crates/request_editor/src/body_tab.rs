@@ -38,7 +38,7 @@
 //!
 //! `Decision:` the mode picker, the language picker and Beautify share one toolbar row
 //! over the editor — mode and language at the left, Beautify at the right (S03/R03,
-//! `06_visuals/workbench_blueprint`) — never a row per picker. Beautify reuses the
+//! `docs/design/workbench_blueprint`) — never a row per picker. Beautify reuses the
 //! `response_viewer` Pretty formatters rather than a second formatter: a body those
 //! cannot parse, and a language with none (plain text, JavaScript), is left exactly as
 //! it is and the tab says so inline below the row.

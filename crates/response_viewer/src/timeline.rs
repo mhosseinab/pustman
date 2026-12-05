@@ -37,7 +37,7 @@
 //! `focus_prev`, the `references/interaction-focus-a11y.md` Tab pattern): a focus
 //! subscription (`Context::on_focus_in`) needs a `Window` at registration and this view
 //! meets one only in `render`, which must stay pure. A hop the list has not laid out
-//! carries no tab stop, so Tab only reaches rows the reveal can show (pack S05;
+//! carries no tab stop, so Tab only reaches rows the reveal can show (design S05;
 //! `references/interaction-focus-a11y.md`).
 
 use std::collections::HashSet;
@@ -1056,7 +1056,7 @@ fn auto_mark() -> impl IntoElement {
 /// The label column of a label-and-value row (phase, network fact or request row).
 /// The label column of a label-and-value row (phase, network fact or request row), in
 /// the UI font: labels and metadata are UI type, not the content font the shared cell
-/// sets (`docs/postman_redesign_pack/01_specs/design_system.md` — Inter for UI, JetBrains
+/// sets (`docs/design/design_system.md` — Inter for UI, JetBrains
 /// Mono for URL/code).
 fn label_cell(cell: Stateful<Div>, cx: &App) -> impl IntoElement {
     div()

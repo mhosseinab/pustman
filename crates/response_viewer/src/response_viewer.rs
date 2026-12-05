@@ -555,10 +555,10 @@ pub(crate) fn child_id(base: &ElementId, name: impl Into<SharedString>) -> Eleme
 }
 
 /// The empty-state heading's colour: the theme's body text — `text/primary` in
-/// the redesign pack's theme roles (`01_specs/design_system.md`). A [`Headline`] with no
+/// the design reference's theme roles (`docs/design/design_system.md`). A [`Headline`] with no
 /// colour of its own inherits its container's text colour, and this pane's container
 /// sets none, so the heading fell back to GPUI's default — near-black on the dark
-/// theme's background. `empty_state_tests` holds the token to the pack's 4.5:1 text
+/// theme's background. `empty_state_tests` holds the token to the design reference's 4.5:1 text
 /// contrast in both bundled themes.
 const EMPTY_STATE_HEADING_COLOR: Color = Color::Default;
 

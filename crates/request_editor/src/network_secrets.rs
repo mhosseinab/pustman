@@ -59,7 +59,7 @@ use ui::components::form_field::{FormField, cycle_focus};
 use ui::prelude::*;
 use workspace::{ModalView, Workspace};
 
-/// The dialog's width in pixels at the default scale: the design pack's dialog width,
+/// The dialog's width in pixels at the default scale: the design reference's dialog width,
 /// inside [`Modal`]'s own cap (the New Workspace form's width).
 const FORM_WIDTH_PX: f32 = 480.;
 

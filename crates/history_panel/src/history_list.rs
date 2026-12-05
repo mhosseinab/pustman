@@ -1105,8 +1105,8 @@ fn entry_state(entry: &HistoryEntry) -> Option<EntryState> {
 /// One row's meta line: what the send ended in, plus how long it took. A
 /// response names itself as "200 · 184 ms"; a send that got no response has no status
 /// code to say so, and its state is named in a pill — [`Badge`], the design system's
-/// "status" tag — in the severity it deserves (`docs/postman_redesign_pack/`,
-/// `01_specs/design_system.md` Response: "HTTP response versus transport failure";
+/// "status" tag — in the severity it deserves (the design reference (`docs/design/`),
+/// `docs/design/design_system.md` Response: "HTTP response versus transport failure";
 /// S13/R13).
 fn meta_element(entry: &HistoryEntry) -> AnyElement {
     let summary = entry_summary(entry);

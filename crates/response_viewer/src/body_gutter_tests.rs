@@ -2,7 +2,7 @@
 //! monospace gutter left of the code, one shared column wide so the code lines up however
 //! many digits the body needs.
 //!
-//! The blueprint's code view numbers its lines (`06_visuals/workbench_blueprint.svg`:
+//! The blueprint's code view numbers its lines (`docs/design/workbench_blueprint.svg`:
 //! `1 {`, `2   "data": [`). Bare text rows make a long body impossible to talk about —
 //! there is no way to point at "line 214".
 

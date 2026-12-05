@@ -1,5 +1,5 @@
 //! The URL bar: the method picker and the URL field of a request editor (REQ-HTTP-01/02,
-//! pack screen S03 "HTTP composer").
+//! design screen S03 "HTTP composer").
 //!
 //! `Decision:` the method dropdown composes the `ui` [`Button`] and [`ContextMenu`]
 //! primitives — the constraint — instead of a popover-menu primitive `crates/ui`
@@ -24,7 +24,7 @@ use crate::variable_highlight;
 use crate::variable_hover::VariableHover;
 
 /// The height of the URL row in pixels at the default scale — a [`ButtonSize::Large`],
-/// the pack's `density.compact-row`. The method, the URL field and Send all stand on it
+/// the design reference's `density.compact-row`. The method, the URL field and Send all stand on it
 ///, and the method dropdown is anchored just under it.
 const URL_ROW_HEIGHT_PX: f32 = 32.;
 

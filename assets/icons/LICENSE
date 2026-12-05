@@ -10,8 +10,7 @@ were produced mechanically from `lucide-static` v0.552.0; the artwork itself is
 Lucide's.
 
 These files are shape references for rendering only. Nothing here is Postman
-artwork, branding or layout, and `docs/postman_redesign_pack/` is never copied
-into this repository.
+artwork, branding or layout.
 
 ISC License
 

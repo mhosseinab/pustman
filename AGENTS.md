@@ -11,7 +11,7 @@ to structure something, find the equivalent in Zed and follow its shape — and 
 | Need                                   | Go to                                                    |
 | -------------------------------------- | -------------------------------------------------------- |
 | Building any UI (views, components, styling, layout, Postman screens) | `.agents/skills/rust-gpui-ui-ux/`      |
-| UI design reference (screen specs, states, tokens, fixtures) | `docs/postman_redesign_pack/` — how to use it and what wins in a conflict: `rust-gpui-ui-ux` skill, "Design source" |
+| UI design reference (screen specs, states, tokens, fixtures) | `docs/design/` — how to use it and what wins in a conflict: `rust-gpui-ui-ux` skill, "Design source" |
 | Writing GPUI tests                     | `.agents/skills/gpui-testing/`                           |
 | Adding a crate / feature end to end    | `.agents/skills/pustman-feature-crate/`                  |
 | Actions, keybindings, focus            | `.agents/skills/gpui-actions-keymaps/`                   |
@@ -26,7 +26,7 @@ to structure something, find the equivalent in Zed and follow its shape — and 
 globs match it.**
 
 - For any UI work, load the `rust-gpui-ui-ux` skill before writing code, and follow its "Design source"
-  section for `docs/postman_redesign_pack/`.
+  section for the design reference (`docs/design/`).
 - Before claiming a UI change works, run the relevant GPUI test and say which checklist items
   (`.agents/skills/rust-gpui-ui-ux/references/ux-checklist.md`) you verified and which you could not.
 

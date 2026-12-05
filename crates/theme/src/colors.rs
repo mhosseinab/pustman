@@ -10,8 +10,8 @@ use serde::Deserialize;
 /// The layers, borders, text and accents of one theme.
 ///
 /// Token names are ours (`.agents/skills/rust-gpui-ui-ux/references/design-system.md` §1);
-/// the *values* of the roles the redesign pack defines are mapped onto them rather than
-/// renaming our tokens to the pack's:
+/// the *values* of the roles the design reference defines are mapped onto them rather than
+/// renaming our tokens to the design reference's:
 ///
 /// | Pack role (`design_tokens.json`) | Our token |
 /// | --- | --- |
@@ -29,11 +29,11 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeColors {
-    /// The window behind everything else (pack `canvas`).
+    /// The window behind everything else (design `canvas`).
     pub background: Hsla,
-    /// The main content sheet (pack `surface`).
+    /// The main content sheet (design `surface`).
     pub surface_background: Hsla,
-    /// Sidebars and cards sitting on the content sheet (pack `raised`).
+    /// Sidebars and cards sitting on the content sheet (design `raised`).
     pub panel_background: Hsla,
     /// Menus, popovers and tooltips: the layer that floats above the content.
     pub elevated_surface_background: Hsla,
@@ -42,13 +42,13 @@ pub struct ThemeColors {
     /// Request and response editors, where code is read.
     pub editor_background: Hsla,
 
-    /// Strong dividers and control outlines (pack `border/control`).
+    /// Strong dividers and control outlines (design `border/control`).
     pub border: Hsla,
-    /// Subtle internal dividers (pack `border/subtle`).
+    /// Subtle internal dividers (design `border/subtle`).
     pub border_variant: Hsla,
-    /// The focus ring (pack `focus`).
+    /// The focus ring (design `focus`).
     pub border_focused: Hsla,
-    /// Marks the thing that is currently selected (pack `accent/action`).
+    /// Marks the thing that is currently selected (design `accent/action`).
     pub border_selected: Hsla,
     /// A border that must take part in layout without drawing.
     pub border_transparent: Hsla,
@@ -65,7 +65,7 @@ pub struct ThemeColors {
     pub element_selected: Hsla,
     /// A filled control that is turned off.
     pub element_disabled: Hsla,
-    /// The highlight behind selected text (pack `selection`).
+    /// The highlight behind selected text (design `selection`).
     pub element_selection_background: Hsla,
 
     /// The fill of transparent controls — list rows, subtle buttons, tabs.
@@ -74,14 +74,14 @@ pub struct ThemeColors {
     pub ghost_element_hover: Hsla,
     /// A transparent control being pressed.
     pub ghost_element_active: Hsla,
-    /// A transparent control that is on (pack `selection`).
+    /// A transparent control that is on (design `selection`).
     pub ghost_element_selected: Hsla,
     /// A transparent control that is turned off.
     pub ghost_element_disabled: Hsla,
 
-    /// Body text (pack `text/primary`).
+    /// Body text (design `text/primary`).
     pub text: Hsla,
-    /// Secondary labels and metadata (pack `text/secondary`).
+    /// Secondary labels and metadata (design `text/secondary`).
     pub text_muted: Hsla,
     /// The hint text shown in an empty input.
     pub text_placeholder: Hsla,
@@ -138,9 +138,9 @@ pub struct ThemeColors {
     /// A link under the pointer.
     pub link_text_hover: Hsla,
 
-    /// The fill of the primary action (pack `accent/action`) — Send and friends.
+    /// The fill of the primary action (design `accent/action`) — Send and friends.
     pub accent_background: Hsla,
-    /// Text and icons drawn on [`Self::accent_background`] (pack `accent/on-action`).
+    /// Text and icons drawn on [`Self::accent_background`] (design `accent/on-action`).
     pub accent_foreground: Hsla,
 
     /// A key in a JSON response body.

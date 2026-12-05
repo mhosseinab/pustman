@@ -18,7 +18,7 @@
 //! from — [`VirtualList`] unmounts the rows the viewport cannot show, so a menu drawn in
 //! its row would be dropped (hidden, focus still live, no `Dismissed`) by one scroll
 //!. Drawn at the table's root, it is dismissed only through its `Dismissed` event,
-//! which returns focus to its row (S05 · R05, `01_specs/screen_specs.md`).
+//! which returns focus to its row (S05 · R05, `docs/design/screen_specs.md`).
 
 use std::collections::HashMap;
 use std::sync::Arc;

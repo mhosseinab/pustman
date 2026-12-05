@@ -1,6 +1,6 @@
 {
-  "format": "Project token seed; map explicitly to Figma variables, not a native import format",
-  "status": "Proposed redesign tokens, not official Postman tokens",
+  "format": "Pustman design token seed",
+  "status": "Design reference tokens",
   "modes": {
     "Dark": {
       "canvas": "#0F141B",
@@ -102,5 +102,5 @@
     "statusBar": 28,
     "collaborationPanel": 320
   },
-  "accessibility": "Contrast is checked for intended pairs in 05_validation/token_contrast.csv; subtle borders are decorative, control borders carry control boundaries. Actual implementation needs keyboard and screen-reader testing."
+  "accessibility": "Contrast targets for intended pairs are in design_system.md (accessibility contract); subtle borders are decorative, control borders carry control boundaries. Actual implementation needs keyboard and screen-reader testing."
 }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Orbit Commerce API - design fixture
   version: 0.1.0
-  description: Synthetic, deliberately non-live contract for UI design and prototype
+  description: Synthetic, deliberately non-live contract for UI design
     data. No API implementation is supplied.
 servers:
 - url: https://api.dev.orbit.example/v1

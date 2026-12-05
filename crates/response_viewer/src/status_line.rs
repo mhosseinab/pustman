@@ -1,6 +1,6 @@
 //! The response header above the response body (REQ-RESP-01): the "Response" title,
 //! the status as a pill and the total time and body size as labelled meta beside it —
-//! the Response header the blueprint shows (`06_visuals/workbench_blueprint.svg`).
+//! the Response header the blueprint shows (`docs/design/workbench_blueprint.svg`).
 //!
 //! The pill draws in the HTTP class's own hue from the theme's status tokens — one hue
 //! per class, never a literal — and the code always spells the class out, so meaning is
@@ -23,7 +23,7 @@ use crate::child_id;
 const UNMEASURED: &str = "—";
 
 /// The heading over the response facts — the blueprint's Response header
-/// (`06_visuals/workbench_blueprint.svg`). The colour is named explicitly: a
+/// (`docs/design/workbench_blueprint.svg`). The colour is named explicitly: a
 /// [`Headline`] with no colour of its own inherits its container's text colour, and this
 /// row sets none (`response_viewer.rs` #266).
 const RESPONSE_HEADER: &str = "Response";
@@ -196,7 +196,7 @@ pub(crate) fn body_size(body: &ResponseBody) -> Option<u64> {
     }
 }
 
-/// The status as the blueprint's pill (`06_visuals/workbench_blueprint.svg`, "200 OK"),
+/// The status as the blueprint's pill (`docs/design/workbench_blueprint.svg`, "200 OK"),
 /// drawn by [`ui::StatusPill`] (the Figma `StatusPill`). The wrapper carries this
 /// viewer's test hooks: the label and the tone the pill's text is drawn in, keyed by the
 /// colour itself, so a test reads back the colour the pill was given.

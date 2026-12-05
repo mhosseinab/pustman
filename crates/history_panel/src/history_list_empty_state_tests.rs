@@ -3,7 +3,7 @@
 //! size — not one tiny muted label. The scenario drives the panel the way the shell
 //! does (the `history_list_tests` fixture shape: a real workspace window, the panel in
 //! its left dock, a migrated in-memory store), because the fix is about what the panel
-//! paints in those states (`docs/postman_redesign_pack/01_specs/design_system.md`,
+//! paints in those states (`docs/design/design_system.md`,
 //! S13/R13).
 
 use std::sync::{Arc, Mutex};

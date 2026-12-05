@@ -9,7 +9,7 @@
 //!
 //! Which theme is drawn follows the `theme` setting (REQ-UI-06): `light` and `dark` force
 //! one, `system` takes the appearance the window reports. The values come from
-//! `docs/postman_redesign_pack/01_specs/design_tokens.json` where the redesign pack
+//! `docs/design/design_tokens.json` where the design reference
 //! defines a role; see [`ThemeColors`] for the mapping.
 
 mod colors;

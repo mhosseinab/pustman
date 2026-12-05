@@ -1,12 +1,12 @@
 //! The design system's empty state (Feedback › EmptyState,
-//! `docs/postman_redesign_pack/01_specs/design_system.md`): one icon, a title, a line of
+//! `docs/design/design_system.md`): one icon, a title, a line of
 //! context and a call to action — the block every pane draws where its content would be.
 //!
 //! `Decision:` the sizes are fixed here, not caller-chosen, so no pane can fall back to
 //! a caption below the empty-state scale again: the icon draws at
 //! [`IconSize::Large`] (the icon scale's "empty states and headlines" tier), the title
 //! at [`HeadlineSize::Large`] — at or above the design system's 16 px empty-state
-//! headline — and the copy at [`LabelSize::Large`] (16 px), the pack's smallest
+//! headline — and the copy at [`LabelSize::Large`] (16 px), the design reference's smallest
 //! "do not use tiny text" tier being 12/16.
 
 use gpui::prelude::FluentBuilder;

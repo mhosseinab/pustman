@@ -1,5 +1,5 @@
 //! The 3:1 half of the contrast contract: what the user has to see but does not read.
-//! The pack's `05_validation/token_contrast.csv` pins `focus` and `border/control` on
+//! The design reference's contrast contract pins `focus` and `border/control` on
 //! `surface` at 3:1, and design-system.md §7 holds icons to the same minimum. The 4.5:1
 //! text pairs live in `contrast_tests.rs`.
 
@@ -33,7 +33,7 @@ const LAYERS: &[NamedToken] = &[
 ];
 
 /// The non-text tokens that carry meaning. `border_variant` is missing on purpose: the
-/// pack calls subtle borders decorative, so they are exempt (WCAG 1.4.11 covers only
+/// design reference calls subtle borders decorative, so they are exempt (WCAG 1.4.11 covers only
 /// what identifies a control or its state). `icon_disabled` is exempt like
 /// `text_disabled`.
 const FOREGROUNDS: &[NamedToken] = &[

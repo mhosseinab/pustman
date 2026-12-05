@@ -6,8 +6,8 @@
 //! label/field/error trio, and "inline next to the field" means something different in
 //! each. The field *widget* stays the caller's (a [`TextInput`], a [`TextArea`], a
 //! future date picker) — this wraps whatever it is in the shared caption, box and
-//! error slot. The box and caption come from the design pack's field anatomy
-//! (`docs/postman_redesign_pack/01_specs/design_system.md` › Feedback: `InlineError` is
+//! error slot. The box and caption come from the design reference's field anatomy
+//! (`docs/design/design_system.md` › Feedback: `InlineError` is
 //! the error that lives with its field).
 
 use gpui::{

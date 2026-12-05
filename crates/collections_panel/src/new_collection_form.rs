@@ -47,7 +47,7 @@ pub const NAME_REQUIRED: &str = "Enter a name.";
 pub const NO_WORKSPACE_MESSAGE: &str =
     "No workspace is open. Collections live in a workspace: create one or open one first.";
 
-/// The description box's height: a few lines of text, like the design pack's text area.
+/// The description box's height: a few lines of text, like the design reference's text area.
 const DESCRIPTION_HEIGHT_PX: f32 = 72.;
 /// The dialogs' width (the New Workspace form's).
 const FORM_WIDTH_PX: f32 = 480.;

@@ -45,7 +45,7 @@ use crate::tree::{CollectionsTree, container_order};
 #[path = "reorder_tests.rs"]
 mod tests;
 
-/// The height of the insertion line a drop zone draws — the redesign pack's hairline,
+/// The height of the insertion line a drop zone draws — the design reference's hairline,
 /// kept above one pixel so it reads on every scale factor.
 const DROP_INDICATOR_PX: f32 = 2.;
 

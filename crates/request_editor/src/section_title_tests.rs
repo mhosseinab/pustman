@@ -12,7 +12,7 @@ use crate::RequestEditor;
 use crate::headers::{AUTO_HEADERS_SECTION_TITLE_SELECTOR, HEADERS_SECTION_TITLE_SELECTOR};
 use crate::params::{PATH_SECTION_TITLE_SELECTOR, QUERY_SECTION_TITLE_SELECTOR};
 
-/// The painted height a section title reaches at the pack's 16/24 section-title size
+/// The painted height a section title reaches at the design reference's 16/24 section-title size
 /// (16 px type paints about 26 px tall on the default scale), and the gap that reads as
 /// "one step up" over a 12 px column header (about 20 px tall).
 const SECTION_TITLE_MIN_HEIGHT: Pixels = px(24.);

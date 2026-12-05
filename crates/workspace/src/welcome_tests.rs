@@ -2,7 +2,7 @@
 //! title, readable supporting copy and the call to action — not one small muted line.
 //! The bounds assertions are the "readable size" proof: the title and the copy must
 //! paint at least at the design system's empty-state text sizes
-//! (`docs/postman_redesign_pack/01_specs/design_system.md`, S02/R02).
+//! (`docs/design/design_system.md`, S02/R02).
 
 use gpui::{TestAppContext, px};
 use ui::test_support::{draw_window, init_test};

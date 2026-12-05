@@ -2,7 +2,7 @@
 //! were, with the keys the active keymap gives it, in one fuzzy-searchable modal.
 //!
 //! `Decision:` the palette is a [`Picker`] with a [`PaletteDelegate`], hosted by the
-//! workspace's modal layer (pack screen S15 "Search and command overlay", requirement
+//! workspace's modal layer (design screen S15 "Search and command overlay", requirement
 //! R15): each row is the action's humanized name and its live [`KeyBinding`] hint, and
 //! confirming a row dispatches that action after the modal closes so it travels from the
 //! focus the modal restored. The picker draws the surface; this module is only the list.
@@ -51,7 +51,7 @@ impl PaletteEntry {
 }
 
 /// How recently each action was confirmed from the palette: the rows the palette opens
-/// with list the most recently used actions first (pack S15/R15; `postman-screens.md`:
+/// with list the most recently used actions first (design S15/R15; `postman-screens.md`:
 /// "Recently used actions first"), then the rest alphabetically.
 ///
 /// `Decision:` recency is a per-session app [`Global`], not persisted. It only reorders
@@ -106,7 +106,7 @@ pub struct PaletteDelegate {
 impl PaletteDelegate {
     /// The palette over `actions` — everything the user could dispatch where they were,
     /// minus the palette's own mechanics, in row order: the most recently used actions
-    /// first (pack S15/R15), the rest alphabetically so the list is deterministic.
+    /// first (design S15/R15), the rest alphabetically so the list is deterministic.
     pub fn new(actions: impl IntoIterator<Item = Box<dyn Action>>, cx: &App) -> Self {
         let hidden = hidden_action_names();
         let usage = cx.try_global::<PaletteUsage>();
@@ -176,7 +176,7 @@ impl PickerDelegate for PaletteDelegate {
             return;
         };
         // Confirming is where the palette learns what the user actually picks: the
-        // action leads the next palette's rows (pack S15/R15).
+        // action leads the next palette's rows (design S15/R15).
         cx.default_global::<PaletteUsage>()
             .record(entry.action.name());
         let action = entry.action.boxed_clone();

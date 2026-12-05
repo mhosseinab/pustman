@@ -1,6 +1,6 @@
 //! The status bar's readouts (PRD §3): the console count at the left and the active
 //! environment at the right — the workbench blueprint's status-bar content (`Console  0`
-//! in `docs/postman_redesign_pack/06_visuals/workbench_blueprint.svg`) — wired into every
+//! in `docs/design/workbench_blueprint.svg`) — wired into every
 //! [`Workspace`] window's status bar here in the app shell, the one crate that can see
 //! both globals they read: `console`'s [`ConsoleStore`] and `environment_picker`'s
 //! [`SelectorInputs`].
@@ -105,7 +105,7 @@ impl Render for ConsoleCount {
 }
 
 /// The active environment at the status bar's right: its name, or the picker's
-/// "No environment" label while none is active (pack screen S07's "No active environment"
+/// "No environment" label while none is active (design screen S07's "No active environment"
 /// state — nothing is fabricated). It follows [`SelectorInputs`]: the app's wire installs
 /// them, and the picker writes a confirmed choice back.
 pub(crate) struct ActiveEnvironment {

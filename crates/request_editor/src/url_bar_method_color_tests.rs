@@ -1,7 +1,7 @@
 //! The method picker is colour-coded: the verb in the method control and in its
 //! dropdown draws in the theme's method token — the colour History rows already use —
 //! and a verb with no token (a custom method) falls back to muted text. The verb's text
-//! stays beside the colour (`docs/postman_redesign_pack/01_specs/design_system.md`,
+//! stays beside the colour (`docs/design/design_system.md`,
 //! Theme roles: "Method labels always include text … HTTP method color alone carries no
 //! meaning").
 //!

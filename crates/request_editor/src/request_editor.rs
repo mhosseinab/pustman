@@ -969,8 +969,8 @@ impl Render for RequestEditor {
 }
 
 /// A section title inside a request tab ("Query Params", "Headers"): the design
-/// system's section-title style — [`LabelSize::Large`] (the pack's 16/24 section titles,
-/// `docs/postman_redesign_pack/01_specs/design_system.md`) in the primary text colour —
+/// system's section-title style — [`LabelSize::Large`] (the design reference's 16/24 section titles,
+/// `docs/design/design_system.md`) in the primary text colour —
 /// so it stands one step above the 12 px column headers instead of looking like one
 ///. One implementation for every tab (DRY).
 pub(crate) fn section_title(title: &'static str, selector: &'static str) -> impl IntoElement {

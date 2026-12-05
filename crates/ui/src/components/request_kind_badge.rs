@@ -12,7 +12,7 @@
 //!
 //! `Decision:` the long verbs are shortened the way Postman's sidebar shortens them
 //! (`DELETE` → `DEL`, `OPTIONS` → `OPT`), which keeps the column at five monospace
-//! characters; the redesign pack names no GraphQL mark, so GraphQL reads `GQL` in its
+//! characters; the design reference names no GraphQL mark, so GraphQL reads `GQL` in its
 //! own theme token (`status.request_graphql`). A custom HTTP method longer than the
 //! column is cut with an ellipsis and named in full by the label and tooltip.
 

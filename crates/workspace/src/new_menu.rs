@@ -21,7 +21,7 @@ use ui::{IconName, Tooltip};
 /// Test hook: the "+" button the menu opens from.
 pub const NEW_MENU_BUTTON: &str = "new-menu-button";
 
-/// The height of the tab strip the button sits in — the redesign pack's
+/// The height of the tab strip the button sits in — the design reference's
 /// `layout.requestTabs`, 40 px — and so how far below the button the menu drops.
 const TRIGGER_HEIGHT_PX: f32 = 40.;
 

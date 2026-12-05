@@ -26,7 +26,7 @@
 //!
 //! `Decision:` the three credential fields (Basic password, Bearer token, API key
 //! value) run `text_input`'s masked mode: they show one mask per character to
-//! the line they paint and to the platform alike, never the value — pack screen S06 reads the
+//! the line they paint and to the platform alike, never the value — design screen S06 reads the
 //! effective auth "without exposing credentials". Masking is display-deep:
 //! [`AuthTab::auth`] still hands the draft the value. The fields a user names things
 //! in (username, API key name) stay clear; secret reveal is a separate concern

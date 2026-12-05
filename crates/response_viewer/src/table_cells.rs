@@ -11,7 +11,7 @@
 //! its table passes in — the debug-selector contract [`crate::text_selection`] already
 //! uses — so a test can measure either table without knowing which one it is looking at
 //! (`table_cells_tests`). S05/R05: both tables show one response's fields and must read
-//! alike; `docs/postman_redesign_pack/01_specs/design_system.md` fixes their type sizes.
+//! alike; `docs/design/design_system.md` fixes their type sizes.
 
 use gpui::{ElementId, Stateful, WeakEntity};
 use ui::prelude::*;
@@ -60,7 +60,7 @@ pub(crate) fn column_heading(heading: &'static str, width: ColumnWidth) -> impl 
 }
 
 /// The text every response table cell shares: the content font at the tables' text size,
-/// in the theme's text colour (`01_specs/design_system.md`). A label, which reads in the
+/// in the theme's text colour (`docs/design/design_system.md`). A label, which reads in the
 /// UI font, or a cell that mutes itself or one value, says so after this (the Timeline's
 /// label cell does).
 pub(crate) fn cell_text<E: StyledTypography>(element: E, cx: &App) -> E {

@@ -1,6 +1,6 @@
 //! The status bar's readouts (PRD §3): the app's init order fills every workspace's
 //! status bar — the console count on the left, the active environment on the right —
-//! instead of leaving the redesign pack's 28 px strip empty, and both readouts follow
+//! instead of leaving the design reference's 28 px strip empty, and both readouts follow
 //! their globals as things change.
 
 use std::collections::BTreeMap;

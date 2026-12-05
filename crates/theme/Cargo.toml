@@ -1,6 +1,6 @@
 # crates/theme — the colors the app draws with: one bundled light theme and one bundled
 # dark theme, parsed from `assets/themes/*.json`, selected by the `theme` setting. Values
-# come from `docs/postman_redesign_pack/01_specs/design_tokens.json` where the pack
+# come from `docs/design/design_tokens.json` where the design reference
 # defines a role; the token names are ours (see .agents/skills/rust-gpui-ui-ux).
 
 [package]

@@ -49,7 +49,7 @@
 //! it is not changed here. The report speaks the import's JSON paths (`item[2].request`)
 //! for problems — names can repeat, paths cannot.
 //!
-//! `Decision:` the redesign pack's import-screen *preview* state (destination, conflicts, preview
+//! `Decision:` the design reference's import-screen *preview* state (destination, conflicts, preview
 //! before writing) is not this module's flow: the spec is pick → import → report.
 //! Duplicate names cannot overwrite anything — `save_item` slugs every name onto a free
 //! file — and the report names exactly what was written.

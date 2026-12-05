@@ -11,7 +11,7 @@
 //! equal share, while this screen needs the header outside the vertical scroll (sticky)
 //! and flexible columns that stop shrinking at a minimum and scroll sideways instead of
 //! truncating their headers. The cells keep the table's tokens (`border_variant`
-//! separators, `ghost_element_hover` rows, the compact 32 px row of the pack's
+//! separators, `ghost_element_hover` rows, the compact 32 px row of the design reference's
 //! `density.compact-row`).
 //!
 //! `Decision:` the rows are plain children, not a virtual list — the shape the modal had:
@@ -90,7 +90,7 @@ const SECRET_KEYCHAIN_TOOLTIP: &str =
 /// The Type dropdown's tooltip.
 const TYPE_TOOLTIP: &str = "Variable type — Default, or Secret (kept in the OS keychain)";
 
-/// The pack's compact row (`density.compact-row`).
+/// The design reference's compact row (`density.compact-row`).
 const ROW_HEIGHT_PX: f32 = 32.;
 
 /// How far below the Type button its menu drops: to the row's bottom edge — the row's

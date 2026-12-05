@@ -588,67 +588,6 @@
       ],
       "simulated": true,
       "testProfileId": "list_orders_four_checks"
-    },
-    {
-      "id": "team_review_conflict",
-      "label": "Cloud fork conflict",
-      "model": "Postman cloud fork; HTTP only",
-      "parentRevision": "rev18",
-      "proposalRevision": "rev19",
-      "targetAdvancedTo": "rev20",
-      "field": "Orders/List orders/query/limit",
-      "base": "20",
-      "source": "50",
-      "target": "100",
-      "chosenResolution": null,
-      "status": "conflict",
-      "allowedActions": [
-        "choose-source",
-        "choose-target",
-        "edit-result",
-        "cancel"
-      ],
-      "mergeEnabled": false,
-      "simulated": true
-    },
-    {
-      "id": "team_access_lost",
-      "label": "Permission changes while draft is dirty",
-      "actor": "alex",
-      "draftText": "limit=50",
-      "savedSharedRevision": "rev18",
-      "editSharedCollection": false,
-      "localDraftRetained": true,
-      "status": "read-only",
-      "simulated": true
-    },
-    {
-      "id": "mention_no_access",
-      "label": "Mention does not grant access",
-      "mentionedActor": "lee",
-      "canReadArtifact": false,
-      "message": "Lee needs access to read this comment.",
-      "simulated": true
-    },
-    {
-      "id": "environment_viewer",
-      "label": "Viewer edits a personal value",
-      "actor": "sam",
-      "environmentRole": "Viewer",
-      "canEditLocalValue": true,
-      "canEditSharedValue": false,
-      "sharedBaseUrl": "https://api.dev.orbit.example/v1",
-      "localAccessToken": "DEMO_ONLY_NOT_A_CREDENTIAL",
-      "simulated": true
-    },
-    {
-      "id": "offline_cloud",
-      "label": "Collaboration service unavailable; local work preserved",
-      "cloudStatus": "offline",
-      "targetApiAvailability": "unknown",
-      "pendingSharedWrite": true,
-      "localDraftRetained": true,
-      "simulated": true
     }
   ],
   "testProfileContract": "Canned deterministic outcomes are bound to explicit script profiles. Only profile list_orders_four_checks corresponds to the imported List orders test script. Alternate profiles are separate demo script snapshots.",

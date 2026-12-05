@@ -1,4 +1,4 @@
-//! Palette rows list the most recently used actions first (pack S15/R15; the
+//! Palette rows list the most recently used actions first (design S15/R15; the
 //! `rust-gpui-ui-ux` skill's `postman-screens.md`: "Recently used actions first"):
 //! confirming a row moves its action to the top of the palette's next rows, and the
 //! actions never used keep their alphabetical order behind it.

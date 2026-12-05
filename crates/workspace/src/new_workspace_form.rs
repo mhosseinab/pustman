@@ -700,7 +700,7 @@ impl Render for NewWorkspaceForm {
     }
 }
 
-/// The form's width: the design pack's dialog width, inside [`Modal`]'s own cap.
+/// The form's width: the design reference's dialog width, inside [`Modal`]'s own cap.
 const FORM_WIDTH_PX: f32 = 480.;
 
 impl Focusable for NewWorkspaceForm {

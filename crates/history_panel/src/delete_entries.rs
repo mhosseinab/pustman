@@ -1,6 +1,6 @@
 //! Deleting history (PRD REQ-HIST-04): one recorded send by its stored id, and "Clear
 //! all" — which sits behind a confirm modal, because it removes every entry the
-//! workspace ever recorded (pack screen S13).
+//! workspace ever recorded (design screen S13).
 //!
 //! `storage` is synchronous (ADR-0002), so the deletes run on a background task and the
 //! foreground never touches SQLite. A successful delete refreshes the [`HistoryList`]

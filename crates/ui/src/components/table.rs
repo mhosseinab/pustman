@@ -1,6 +1,6 @@
 //! A data table: columns, a header row and rows of cells, drawn as one boxed grid —
 //! a border around the table, a separator line under every band and between every
-//! column (the redesign pack's `KeyValueRow`, `06_visuals/workbench_blueprint.svg`).
+//! column (the design reference's `KeyValueRow`, `docs/design/workbench_blueprint.svg`).
 //!
 //! The table lays things out; it does not own them. A params table passes toggle and text
 //! cells, a response-headers table passes labels, and a long one is virtualized by putting

@@ -10,7 +10,7 @@ use theme::ActiveTheme;
 
 use crate::units::px_to_rems;
 
-/// The radius of a dialog surface: the redesign pack's `radius.dialog`, 10 px.
+/// The radius of a dialog surface: the design reference's `radius.dialog`, 10 px.
 const DIALOG_RADIUS_PX: f32 = 10.;
 
 /// How far a surface sits above the window background.
@@ -68,7 +68,7 @@ pub trait StyledExt: Styled + Sized {
             .shadow_md()
     }
 
-    /// Modal dialogs: the top layer, rounded like the pack's dialog radius.
+    /// Modal dialogs: the top layer, rounded like the design reference's dialog radius.
     fn elevation_3(self, cx: &App) -> Self {
         self.bg(ElevationIndex::ModalSurface.bg(cx))
             .rounded(px_to_rems(DIALOG_RADIUS_PX))
