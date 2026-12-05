@@ -1431,7 +1431,14 @@ impl GraphQlExplorer {
                     .iter()
                     .rposition(|row| matches!(row, ExplorerRow::Section { .. }))
             })
-            .flatten();
+            .flatten()
+            // A folded section has nothing under it to pin over; after a fold the list's
+            // scroll offset is still stale for a frame, and pinning then would cover the
+            // real header.
+            .filter(|&index| match self.rows.get(index) {
+                Some(ExplorerRow::Section { label, count }) => self.section_open(label, *count),
+                _ => false,
+            });
         let Some(index) = section else {
             return div().into_any_element();
         };
@@ -1441,6 +1448,12 @@ impl GraphQlExplorer {
             .pt(-scroll_top)
             .child(
                 div()
+                    .id(ElementId::Name(SharedString::new_static(
+                        "graphql-explorer-sticky-layer",
+                    )))
+                    // The pinned copy is drawn over the real rows; without occluding,
+                    // one click reaches both and toggles the section twice.
+                    .occlude()
                     .w_full()
                     .bg(cx.theme().colors().panel_background)
                     .child(self.render_row_as(index, focused, true, window, cx)),
@@ -2122,3 +2135,7 @@ mod search_tests;
 #[cfg(test)]
 #[path = "graphql_explorer_sections_tests.rs"]
 mod sections_tests;
+
+#[cfg(test)]
+#[path = "graphql_explorer_sticky_tests.rs"]
+mod sticky_tests;
