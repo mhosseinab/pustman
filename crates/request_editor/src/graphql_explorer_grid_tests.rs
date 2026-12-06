@@ -45,7 +45,13 @@ fn test_checkboxes_share_a_column_per_depth_with_or_without_a_chevron(cx: &mut T
     let sibling = check_left(cx, "Query/countries");
     let leaf = check_left(cx, "Query/country/code");
     let branch = check_left(cx, "Query/country/continent");
-    let argument = check_left(cx, "Query/country(code)");
+    let argument = f32::from(
+        bounds_of(
+            cx,
+            String::from("graphql-builder-arg-glyph-Query/country(code)"),
+        )
+        .left(),
+    );
     assert!(
         (parent - sibling).abs() < 0.5,
         "depth 1 lines up: {parent} vs {sibling}"
@@ -56,7 +62,7 @@ fn test_checkboxes_share_a_column_per_depth_with_or_without_a_chevron(cx: &mut T
     );
     assert!(
         (argument - leaf).abs() < 0.5,
-        "an argument row lines up with its sibling fields: {argument} vs {leaf}"
+        "an argument row's $ glyph lines up with its sibling fields' checkboxes: {argument} vs {leaf}"
     );
     assert!(
         (leaf - parent - 16.).abs() < 0.5,
