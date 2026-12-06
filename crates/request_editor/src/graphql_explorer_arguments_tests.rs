@@ -350,3 +350,29 @@ fn test_docs_list_a_fields_own_arguments_in_argument_style(cx: &mut gpui::TestAp
     });
     assert!(argument, "country's code argument is an argument row");
 }
+
+#[gpui::test]
+fn test_a_value_for_an_object_fields_argument_leaves_a_valid_selection_set(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (editor, cx) = open_with_schema(cx, countries_request("", ""));
+    expand(
+        &editor,
+        cx,
+        &[
+            "Query/countries",
+            "Query/countries(filter)",
+            "Query/countries(filter.code)",
+        ],
+    );
+    set_value(&editor, cx, "Query/countries(filter.code.eq)", "BR");
+    let query = query(&editor, cx);
+    assert!(
+        query.contains("countries(filter: $filter) {\n    awsRegion\n  }"),
+        "a field returning objects gets its first leaf (Country has no id): {query:?}"
+    );
+    assert!(
+        http_engine::graphql_builder::selected_paths(&query).is_ok(),
+        "{query:?}"
+    );
+}

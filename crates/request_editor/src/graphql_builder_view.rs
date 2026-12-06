@@ -3,7 +3,8 @@
 //! `http_engine::graphql_builder`; an argument row (Figma 126:3714) has a `$` glyph and
 //! a value box instead. Ticking a field writes the query; a value for an argument writes
 //! its `$variable`, the declaration and its Variables JSON key (an input field's value
-//! lands inside its argument's JSON object). Editing the query re-ticks the tree after
+//! lands inside its argument's JSON object, in the first element of a list-typed
+//! input). Editing the query re-ticks the tree after
 //! a short debounce. A query the parser cannot read
 //! disables the checkboxes under a banner instead of being rewritten.
 //!
@@ -26,7 +27,7 @@ use std::time::Duration;
 
 use gpui::{AppContext as _, Context, SharedString, Task, Window};
 use http_engine::graphql_builder::{self, BuilderEdit, RootKind, SelectionPath, TextEdit};
-use http_engine::graphql_schema::{GraphQlSchema, InputValue, TypeKind};
+use http_engine::graphql_schema::{GraphQlSchema, InputValue, TypeKind, TypeRef};
 use ui::ToggleState;
 
 use crate::graphql_editor::GraphQlEditor;
@@ -34,6 +35,10 @@ use crate::graphql_editor::GraphQlEditor;
 #[cfg(test)]
 #[path = "graphql_builder_view_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "graphql_builder_list_input_tests.rs"]
+mod list_input_tests;
 
 /// The banner over a disabled tree (board text).
 pub const PARSE_ERROR_BANNER: &str = "Fix the query's syntax to edit it from the Explorer.";
@@ -276,31 +281,97 @@ pub fn typed_variable(value: &str) -> Option<&str> {
     .then_some(name)
 }
 
-/// `slot` with the value at `fields` set to `value`; missing objects are created.
-fn set_at(slot: &mut serde_json::Value, fields: &[&str], value: serde_json::Value) {
-    let Some((first, rest)) = fields.split_first() else {
-        *slot = value;
-        return;
+/// One step from an argument's JSON value down to one of its input fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JsonStep<'a> {
+    /// The input-object field with this name.
+    Key(&'a str),
+    /// The first element of a list-typed value (`sort: [SortOptions]`), so the JSON
+    /// keeps the list shape its type declares.
+    First,
+}
+
+/// The steps from argument `path`'s top-level value to the input field it names
+/// (`options.sort.order` -> `sort`, first element, `order`). The named field's own
+/// type does not add a step: its value is what was typed.
+pub(crate) fn input_field_steps<'a>(
+    schema: &GraphQlSchema,
+    path: &'a SelectionPath,
+) -> Vec<JsonStep<'a>> {
+    let Some(argument) = path.argument.as_deref() else {
+        return Vec::new();
     };
-    if !slot.is_object() {
-        *slot = serde_json::Value::Object(serde_json::Map::new());
+    let segments: Vec<&str> = argument.split('.').collect();
+    let mut steps = Vec::new();
+    for (index, segment) in segments.iter().enumerate() {
+        if index > 0 {
+            steps.push(JsonStep::Key(segment));
+        }
+        if index + 1 == segments.len() {
+            break;
+        }
+        let prefix = SelectionPath {
+            root: path.root,
+            fields: path.fields.clone(),
+            argument: Some(segments.get(..=index).unwrap_or_default().join(".")),
+        };
+        if argument_input(schema, &prefix).is_some_and(|input| is_list(&input.ty)) {
+            steps.push(JsonStep::First);
+        }
     }
-    if let Some(map) = slot.as_object_mut() {
-        let child = map
-            .entry((*first).to_string())
-            .or_insert(serde_json::Value::Null);
-        set_at(child, rest, value);
+    steps
+}
+
+/// Whether `reference`, under its non-null wrapper, is a list.
+fn is_list(reference: &TypeRef) -> bool {
+    match (reference.kind, &reference.of_type) {
+        (TypeKind::List, _) => true,
+        (TypeKind::NonNull, Some(inner)) => is_list(inner),
+        _ => false,
     }
 }
 
-/// `object` (a JSON object text, or anything else read as an empty object) with the
-/// value at `fields` set to `value`, as compact JSON.
-fn set_nested_json(object: Option<&str>, fields: &[&str], value: serde_json::Value) -> String {
-    let mut root = object
+/// `slot` with the value at `steps` set to `value`; missing objects and lists are
+/// created, and a value of the wrong shape on the way is replaced.
+fn set_at(slot: &mut serde_json::Value, steps: &[JsonStep<'_>], value: serde_json::Value) {
+    let Some((first, rest)) = steps.split_first() else {
+        *slot = value;
+        return;
+    };
+    match first {
+        JsonStep::Key(name) => {
+            if !slot.is_object() {
+                *slot = serde_json::Value::Object(serde_json::Map::new());
+            }
+            if let Some(map) = slot.as_object_mut() {
+                let child = map
+                    .entry((*name).to_string())
+                    .or_insert(serde_json::Value::Null);
+                set_at(child, rest, value);
+            }
+        }
+        JsonStep::First => {
+            if !slot.as_array().is_some_and(|items| !items.is_empty()) {
+                *slot = serde_json::Value::Array(vec![serde_json::Value::Null]);
+            }
+            if let Some(child) = slot.as_array_mut().and_then(|items| items.first_mut()) {
+                set_at(child, rest, value);
+            }
+        }
+    }
+}
+
+/// `current` (an argument's JSON value text; anything unreadable counts as absent)
+/// with the value at `steps` set to `value`, as compact JSON.
+pub(crate) fn set_nested_json(
+    current: Option<&str>,
+    steps: &[JsonStep<'_>],
+    value: serde_json::Value,
+) -> String {
+    let mut root = current
         .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
-    set_at(&mut root, fields, value);
+        .unwrap_or(serde_json::Value::Null);
+    set_at(&mut root, steps, value);
     root.to_string()
 }
 
@@ -532,7 +603,7 @@ impl GraphQlEditor {
                 let rest = edit.variables.get(start..)?;
                 rest.get(..json_value_len(rest)?)
             });
-            set_nested_json(current, &input_fields, leaf)
+            set_nested_json(current, &input_field_steps(&schema, path), leaf)
         };
         let Some(new_variables) = set_json_value(&edit.variables, &variable, &json) else {
             return self.show_builder_error(

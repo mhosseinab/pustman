@@ -15,7 +15,7 @@ use graphql_parser::query::{
     VariableDefinition,
 };
 
-use crate::graphql_schema::GraphQlSchema;
+use crate::graphql_schema::{GraphQlSchema, TypeKind};
 
 #[cfg(test)]
 #[path = "graphql_builder_tests.rs"]
@@ -24,6 +24,10 @@ mod tests;
 #[cfg(test)]
 #[path = "graphql_builder_variable_tests.rs"]
 mod variable_tests;
+
+#[cfg(test)]
+#[path = "graphql_builder_selection_set_tests.rs"]
+mod selection_set_tests;
 
 /// The root operation type a path starts from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -130,7 +134,8 @@ pub fn argument_variable(query: &str, path: &SelectionPath) -> Option<String> {
 
 /// Tick `path` if the query does not select it, untick it if it does.
 ///
-/// Ticking a field nests the missing selections; unticking removes it and every parent
+/// Ticking a field nests the missing selections, and a field returning an object gets
+/// a stand-in leaf ([`default_selection`]) so the query stays valid; unticking removes it and every parent
 /// left with no selection (the whole operation when it empties). Ticking an argument
 /// selects its field, passes `$variable`, declares it in the operation signature and
 /// adds it to the Variables JSON as `null`; unticking removes all three once unused.
@@ -141,6 +146,23 @@ pub fn toggle(
     path: &SelectionPath,
 ) -> Result<BuilderEdit, BuilderError> {
     let argument_type = check_path(schema, path)?;
+    // A field returning an object needs a selection set to be valid, so ticking one
+    // (or one of its arguments) also selects a stand-in leaf inside it.
+    let tick_path = match default_selection(schema, path) {
+        Some(leaf) => {
+            let mut fields = path.fields.clone();
+            fields.push(leaf);
+            SelectionPath {
+                root: path.root,
+                fields,
+                argument: None,
+            }
+        }
+        None => SelectionPath {
+            argument: None,
+            ..path.clone()
+        },
+    };
     let mut builder = Builder {
         query: query.to_string(),
         query_edits: Vec::new(),
@@ -152,10 +174,10 @@ pub fn toggle(
     let field_selected = builder.field_selected(path)?;
     match (&path.argument, argument_type) {
         (None, _) if field_selected => builder.untick_field(path)?,
-        (None, _) => builder.tick_field(path)?,
+        (None, _) => builder.tick_field(&tick_path)?,
         (Some(argument), Some(ty)) => {
             if !field_selected {
-                builder.tick_field(path)?;
+                builder.tick_field(&tick_path)?;
             }
             builder.toggle_argument(path, argument, &ty)?;
         }
@@ -206,6 +228,46 @@ fn check_path(
             .map(|argument| Some(argument.ty.to_string()))
             .ok_or_else(unknown),
     }
+}
+
+/// The leaf to select inside the field `path` ends at when that field returns a type
+/// with fields: its `id`, else its first leaf field without required arguments, else
+/// `__typename` (valid on every object, interface and union). `None` for a leaf field.
+fn default_selection(schema: &GraphQlSchema, path: &SelectionPath) -> Option<String> {
+    let root = match path.root {
+        RootKind::Query => schema.query_type.as_deref(),
+        RootKind::Mutation => schema.mutation_type.as_deref(),
+        RootKind::Subscription => schema.subscription_type.as_deref(),
+    };
+    let mut ty = schema.type_named(root?)?;
+    for name in &path.fields {
+        let field = ty.fields.iter().find(|field| &field.name == name)?;
+        ty = schema.type_named(field.ty.named_type()?)?;
+    }
+    if !matches!(
+        ty.kind,
+        TypeKind::Object | TypeKind::Interface | TypeKind::Union
+    ) {
+        return None;
+    }
+    let leaves = ty.fields.iter().filter(|field| {
+        let is_leaf = field
+            .ty
+            .named_type()
+            .and_then(|name| schema.type_named(name))
+            .is_none_or(|ty| matches!(ty.kind, TypeKind::Scalar | TypeKind::Enum));
+        let needs_argument = field.args.iter().any(|argument| {
+            argument.ty.kind == TypeKind::NonNull && argument.default_value.is_none()
+        });
+        is_leaf && !needs_argument
+    });
+    let leaves: Vec<_> = leaves.collect();
+    let leaf = leaves
+        .iter()
+        .find(|field| field.name == "id")
+        .or_else(|| leaves.first())
+        .map_or("__typename", |field| field.name.as_str());
+    Some(leaf.to_string())
 }
 
 /// `text` with each `{{variable}}` replaced by a same-length `$___…` variable reference.
