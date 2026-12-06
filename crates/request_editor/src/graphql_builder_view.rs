@@ -1,8 +1,10 @@
 //! The Explorer's checkbox query builder (PRD REQ-GQL-03, board 103:1528): each field
-//! and argument row of the schema tree carries a checkbox bound two-way to the query
-//! through `http_engine::graphql_builder`. Ticking writes the query (and, for an
-//! argument, the `$variable`, its declaration and its Variables JSON key); editing the
-//! query re-ticks the tree after a short debounce. A query the parser cannot read
+//! row of the schema tree carries a checkbox bound two-way to the query through
+//! `http_engine::graphql_builder`; an argument row (Figma 126:3714) has a `$` glyph and
+//! a value box instead. Ticking a field writes the query; a value for an argument writes
+//! its `$variable`, the declaration and its Variables JSON key (an input field's value
+//! lands inside its argument's JSON object). Editing the query re-ticks the tree after
+//! a short debounce. A query the parser cannot read
 //! disables the checkboxes under a banner instead of being rewritten.
 //!
 //! `Decision:` each toggle lands as ONE undoable edit per editor — the span covering
@@ -24,7 +26,7 @@ use std::time::Duration;
 
 use gpui::{AppContext as _, Context, SharedString, Task, Window};
 use http_engine::graphql_builder::{self, BuilderEdit, RootKind, SelectionPath, TextEdit};
-use http_engine::graphql_schema::{GraphQlSchema, TypeKind};
+use http_engine::graphql_schema::{GraphQlSchema, InputValue, TypeKind};
 use ui::ToggleState;
 
 use crate::graphql_editor::GraphQlEditor;
@@ -39,6 +41,8 @@ pub const PARSE_ERROR_BANNER: &str = "Fix the query's syntax to edit it from the
 pub const BUILDER_BANNER_SELECTOR: &str = "graphql-builder-banner";
 /// Test hook prefix: a row's checkbox is `graphql-builder-check-<row key>`.
 pub const BUILDER_CHECK_PREFIX: &str = "graphql-builder-check-";
+/// Test hook prefix: an argument row's `$` glyph is `graphql-builder-arg-glyph-<row key>`.
+pub const ARGUMENT_GLYPH_PREFIX: &str = "graphql-builder-arg-glyph-";
 
 /// How long the query must rest before the tree re-ticks.
 const REPARSE_DEBOUNCE: Duration = Duration::from_millis(150);
@@ -199,36 +203,48 @@ pub fn map_offset(mut offset: usize, edits: &[TextEdit]) -> usize {
     offset
 }
 
-/// Whether argument `path` takes a string on the wire (String, ID, enums, custom
-/// scalars) rather than a JSON literal (Int, Float, Boolean, input objects, lists).
-fn argument_takes_string(schema: &GraphQlSchema, path: &SelectionPath) -> bool {
-    let Some(argument) = path.argument.as_deref() else {
-        return true;
-    };
-    let mut parent = SelectionPath {
-        root: path.root,
-        fields: path.fields.clone(),
-        argument: None,
-    };
-    let Some(field_name) = parent.fields.pop() else {
-        return true;
-    };
+/// The argument or input field `path` names: `path.argument` is the argument, then
+/// `.`-separated input fields of input-object arguments (`input.migrationId`).
+pub(crate) fn argument_input<'a>(
+    schema: &'a GraphQlSchema,
+    path: &SelectionPath,
+) -> Option<&'a InputValue> {
+    let mut segments = path.argument.as_deref()?.split('.');
     let root = match path.root {
         RootKind::Query => schema.query_type.as_deref(),
         RootKind::Mutation => schema.mutation_type.as_deref(),
         RootKind::Subscription => schema.subscription_type.as_deref(),
     };
+    let (field_name, parents) = path.fields.split_last()?;
     let mut ty = root.and_then(|name| schema.type_named(name));
-    for name in &parent.fields {
+    for name in parents {
         ty = ty
             .and_then(|ty| ty.fields.iter().find(|field| &field.name == name))
             .and_then(|field| field.ty.named_type())
             .and_then(|name| schema.type_named(name));
     }
-    let Some(input) = ty
-        .and_then(|ty| ty.fields.iter().find(|field| field.name == field_name))
-        .and_then(|field| field.args.iter().find(|input| input.name == argument))
-    else {
+    let first = segments.next()?;
+    let mut input = ty?
+        .fields
+        .iter()
+        .find(|field| &field.name == field_name)?
+        .args
+        .iter()
+        .find(|input| input.name == first)?;
+    for segment in segments {
+        input = schema
+            .type_named(input.ty.named_type()?)?
+            .input_fields
+            .iter()
+            .find(|field| field.name == segment)?;
+    }
+    Some(input)
+}
+
+/// Whether argument `path` takes a string on the wire (String, ID, enums, custom
+/// scalars) rather than a JSON literal (Int, Float, Boolean, input objects, lists).
+pub(crate) fn argument_takes_string(schema: &GraphQlSchema, path: &SelectionPath) -> bool {
+    let Some(input) = argument_input(schema, path) else {
         return true;
     };
     let mut reference = &input.ty;
@@ -248,6 +264,44 @@ fn argument_takes_string(schema: &GraphQlSchema, path: &SelectionPath) -> bool {
             .is_none_or(|ty| ty.kind != TypeKind::InputObject),
         None => true,
     }
+}
+
+/// The variable a typed value names (`$login` -> `login`); `None` for a literal.
+pub fn typed_variable(value: &str) -> Option<&str> {
+    let name = value.trim().strip_prefix('$')?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    ((first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'))
+    .then_some(name)
+}
+
+/// `slot` with the value at `fields` set to `value`; missing objects are created.
+fn set_at(slot: &mut serde_json::Value, fields: &[&str], value: serde_json::Value) {
+    let Some((first, rest)) = fields.split_first() else {
+        *slot = value;
+        return;
+    };
+    if !slot.is_object() {
+        *slot = serde_json::Value::Object(serde_json::Map::new());
+    }
+    if let Some(map) = slot.as_object_mut() {
+        let child = map
+            .entry((*first).to_string())
+            .or_insert(serde_json::Value::Null);
+        set_at(child, rest, value);
+    }
+}
+
+/// `object` (a JSON object text, or anything else read as an empty object) with the
+/// value at `fields` set to `value`, as compact JSON.
+fn set_nested_json(object: Option<&str>, fields: &[&str], value: serde_json::Value) -> String {
+    let mut root = object
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()));
+    set_at(&mut root, fields, value);
+    root.to_string()
 }
 
 /// The JSON text a typed argument value stands for (module docs). A bare `{{var}}`
@@ -403,8 +457,9 @@ impl GraphQlEditor {
         }
     }
 
-    /// Give `path` (an argument) the typed `value`: tick it if it is not, then write
-    /// the value into its Variables JSON key.
+    /// Give `path` (an argument, or an input field of one) the typed `value`: tick
+    /// the argument if it is not, then write the value into its Variables JSON key. A
+    /// typed `$variable` only ticks the argument; the query passes it that variable.
     pub(crate) fn set_builder_argument_value(
         &mut self,
         path: &SelectionPath,
@@ -415,13 +470,30 @@ impl GraphQlEditor {
         let Some(schema) = self.schema() else {
             return;
         };
-        if path.argument.is_none() {
+        let Some(argument) = path.argument.as_deref() else {
             return;
+        };
+        let mut segments = argument.split('.');
+        let top = segments.next().unwrap_or_default().to_string();
+        let input_fields: Vec<&str> = segments.collect();
+        let top_path = SelectionPath {
+            root: path.root,
+            fields: path.fields.clone(),
+            argument: Some(top),
+        };
+        let variable_value = typed_variable(value);
+        if variable_value.is_some() && !input_fields.is_empty() {
+            return self.show_builder_error(
+                String::from(
+                    "An input field takes a literal value. Pass the whole input a $variable instead.",
+                ),
+                cx,
+            );
         }
         let query = self.query_input.read(cx).text();
         let variables = self.variables_input.read(cx).text();
         let selected = match graphql_builder::selected_paths(&query) {
-            Ok(paths) => paths.contains(path),
+            Ok(paths) => paths.contains(&top_path),
             Err(error) => return self.show_builder_error(error.to_string(), cx),
         };
         let edit = if selected {
@@ -432,13 +504,17 @@ impl GraphQlEditor {
                 variables_edits: Vec::new(),
             }
         } else {
-            match graphql_builder::toggle(&schema, &query, &variables, path) {
+            match graphql_builder::toggle(&schema, &query, &variables, &top_path) {
                 Ok(edit) => edit,
                 Err(error) => return self.show_builder_error(error.to_string(), cx),
             }
         };
+        if variable_value.is_some() {
+            let variables = edit.variables.clone();
+            return self.apply_builder_edit(&edit, &variables, window, cx);
+        }
         // The query names the variable, whoever wrote it (`country(code: $c)` -> `c`).
-        let Some(variable) = graphql_builder::argument_variable(&edit.query, path) else {
+        let Some(variable) = graphql_builder::argument_variable(&edit.query, &top_path) else {
             return self.show_builder_error(
                 String::from(
                     "This argument has a literal value in the query. Pass it a $variable to set it here.",
@@ -447,6 +523,17 @@ impl GraphQlEditor {
             );
         };
         let json = argument_json(value, argument_takes_string(&schema, path));
+        let json = if input_fields.is_empty() {
+            json
+        } else {
+            let leaf = serde_json::from_str(&json)
+                .unwrap_or_else(|_| serde_json::Value::String(value.trim().to_string()));
+            let current = top_level_value_start(&edit.variables, &variable).and_then(|start| {
+                let rest = edit.variables.get(start..)?;
+                rest.get(..json_value_len(rest)?)
+            });
+            set_nested_json(current, &input_fields, leaf)
+        };
         let Some(new_variables) = set_json_value(&edit.variables, &variable, &json) else {
             return self.show_builder_error(
                 format!("The Variables have no \"{variable}\" key. Add it to set its value."),

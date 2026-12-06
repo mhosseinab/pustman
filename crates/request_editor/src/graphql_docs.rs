@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use gpui::{FocusHandle, Focusable, Role, UniformListScrollHandle, uniform_list};
+use gpui::{EventEmitter, FocusHandle, Focusable, Role, UniformListScrollHandle, uniform_list};
 use http_engine::graphql_schema::{
     Field, GraphQlSchema, InputValue, SchemaType, TypeKind, TypeRef,
 };
@@ -49,6 +49,13 @@ pub enum DocsPage {
     Type(String),
     /// A field of an object or interface type.
     Field { owner: String, field: String },
+    /// An argument of `owner.field`; `path` is the argument, then the input fields
+    /// down to the one shown (`["input", "migrationId"]`).
+    Argument {
+        owner: String,
+        field: String,
+        path: Vec<String>,
+    },
 }
 
 impl DocsPage {
@@ -56,8 +63,25 @@ impl DocsPage {
         match self {
             Self::Type(name) => name,
             Self::Field { field, .. } => field,
+            Self::Argument { path, field, .. } => path.last().unwrap_or(field),
         }
     }
+}
+
+/// Test hook: the kind badge (ARGUMENT or FIELD).
+pub const DOCS_KIND_BADGE: &str = "graphql-docs-kind";
+/// Test hook: an argument page's "Use variable" link.
+pub const DOCS_USE_VARIABLE: &str = "graphql-docs-use-variable";
+/// Test hook: an argument page's SENT AS preview.
+pub const DOCS_SENT_AS: &str = "graphql-docs-sent-as";
+/// Test hook: a field page's IN RESPONSE AT path.
+pub const DOCS_RESPONSE_PATH: &str = "graphql-docs-response-path";
+
+/// What the Docs ask of the Explorer that owns them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DocsEvent {
+    /// Give the argument row `key` this value (from "Use variable $name").
+    SetArgumentValue { key: SharedString, value: String },
 }
 
 /// One cached row under the Docs header.
@@ -75,6 +99,8 @@ pub enum DocsRow {
         /// `required`, or `= default`.
         detail: Option<SharedString>,
         deprecation: Option<SharedString>,
+        /// An argument or input field: drawn in the Explorer's argument style.
+        argument: bool,
     },
 }
 
@@ -118,6 +144,7 @@ fn argument_row(argument: &InputValue) -> DocsRow {
             None => None,
         },
         deprecation: None,
+        argument: true,
     }
 }
 
@@ -151,6 +178,7 @@ fn type_members(ty: &SchemaType, title: &str, rows: &mut Vec<DocsRow>) {
             ty: type_link(&field.ty),
             detail: None,
             deprecation: field.deprecation.clone().map(Into::into),
+            argument: false,
         });
     }
     rows.extend(ty.input_fields.iter().map(argument_row));
@@ -161,6 +189,7 @@ fn type_members(ty: &SchemaType, title: &str, rows: &mut Vec<DocsRow>) {
             ty: None,
             detail: None,
             deprecation: value.deprecation.clone().map(Into::into),
+            argument: false,
         });
     }
     for possible in &ty.possible_types {
@@ -170,6 +199,7 @@ fn type_members(ty: &SchemaType, title: &str, rows: &mut Vec<DocsRow>) {
             ty: type_link(possible),
             detail: None,
             deprecation: None,
+            argument: false,
         });
     }
 }
@@ -182,7 +212,13 @@ pub struct GraphQlDocs {
     scroll: UniformListScrollHandle,
     /// On the title; a link or crumb moves focus here so the keyboard stays in Docs.
     focus_handle: FocusHandle,
+    /// The Explorer row the stack was built from.
+    explorer_key: Option<SharedString>,
+    /// The value typed for the shown argument, as the Explorer holds it.
+    argument_value: String,
 }
+
+impl EventEmitter<DocsEvent> for GraphQlDocs {}
 
 impl GraphQlDocs {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -192,6 +228,16 @@ impl GraphQlDocs {
             stack: Vec::new(),
             rows: Vec::new(),
             scroll: UniformListScrollHandle::new(),
+            explorer_key: None,
+            argument_value: String::new(),
+        }
+    }
+
+    /// Show `value` as the shown argument's value.
+    pub fn set_argument_value(&mut self, value: String, cx: &mut Context<Self>) {
+        if self.argument_value != value {
+            self.argument_value = value;
+            cx.notify();
         }
     }
 
@@ -243,14 +289,15 @@ impl GraphQlDocs {
     /// `Query/country(code)`, or nothing).
     pub fn show_explorer_key(&mut self, key: Option<&str>, cx: &mut Context<Self>) {
         self.stack = key.and_then(|key| self.path_pages(key)).unwrap_or_default();
+        self.explorer_key = key.map(|key| SharedString::from(key.to_string()));
         self.rebuild(cx);
     }
 
     fn path_pages(&self, key: &str) -> Option<Vec<DocsPage>> {
         let schema = self.schema.as_ref()?;
-        let key = match key.find('(') {
-            Some(open) => key.get(..open)?,
-            None => key,
+        let (key, argument) = match key.find('(') {
+            Some(open) => (key.get(..open)?, key.get(open + 1..)?.strip_suffix(')')),
+            None => (key, None),
         };
         let mut segments = key.split('/');
         let root = match segments.next()? {
@@ -273,6 +320,15 @@ impl GraphQlDocs {
                 pages.push(DocsPage::Type(owner.clone()));
             }
         }
+        if let (Some(argument), Some(DocsPage::Field { owner, field })) =
+            (argument, pages.last().cloned())
+        {
+            pages.push(DocsPage::Argument {
+                owner,
+                field,
+                path: argument.split('.').map(str::to_string).collect(),
+            });
+        }
         Some(pages)
     }
 
@@ -283,6 +339,113 @@ impl GraphQlDocs {
             .fields
             .iter()
             .find(|field| field.name == name)
+    }
+
+    /// The argument or input field an argument page shows.
+    fn input(&self, owner: &str, field: &str, path: &[String]) -> Option<&InputValue> {
+        let (first, rest) = path.split_first()?;
+        let mut input = self
+            .field(owner, field)?
+            .args
+            .iter()
+            .find(|argument| &argument.name == first)?;
+        for name in rest {
+            input = self
+                .schema
+                .as_ref()?
+                .type_named(input.ty.named_type()?)?
+                .input_fields
+                .iter()
+                .find(|candidate| &candidate.name == name)?;
+        }
+        Some(input)
+    }
+
+    /// What the page is: "ARGUMENT" or "FIELD"; a type page has no badge.
+    pub fn kind(&self) -> Option<&'static str> {
+        match self.stack.last()? {
+            DocsPage::Type(_) => None,
+            DocsPage::Field { .. } => Some("FIELD"),
+            DocsPage::Argument { .. } => Some("ARGUMENT"),
+        }
+    }
+
+    /// A field's role in one line: `URI! · field of User · returned in the response`.
+    pub fn field_summary(&self) -> Option<String> {
+        let DocsPage::Field { owner, field } = self.stack.last()? else {
+            return None;
+        };
+        let field = self.field(owner, field)?;
+        Some(format!(
+            "{} · field of {owner} · returned in the response",
+            field.ty
+        ))
+    }
+
+    /// Where a field comes back in the response: `data.user.avatarUrl`.
+    pub fn response_path(&self) -> Option<String> {
+        if !matches!(self.stack.last()?, DocsPage::Field { .. }) {
+            return None;
+        }
+        let fields: Vec<&str> = self
+            .stack
+            .iter()
+            .filter_map(|page| match page {
+                DocsPage::Field { field, .. } => Some(field.as_str()),
+                _ => None,
+            })
+            .collect();
+        Some(format!("data.{}", fields.join(".")))
+    }
+
+    /// The shown argument's name in the query (`login`, or `input` for an input field).
+    fn top_argument(&self) -> Option<&str> {
+        match self.stack.last()? {
+            DocsPage::Argument { path, .. } => path.first().map(String::as_str),
+            _ => None,
+        }
+    }
+
+    /// The value typed for the shown argument.
+    pub fn argument_value(&self) -> &str {
+        &self.argument_value
+    }
+
+    /// How the argument goes out: `user(login: "octocat") { … }`; an empty value
+    /// is sent as its `$variable`.
+    pub fn sent_as(&self) -> Option<String> {
+        let DocsPage::Argument { owner, field, path } = self.stack.last()? else {
+            return None;
+        };
+        let schema = self.schema.as_ref()?;
+        let (top, inner) = path.split_first()?;
+        let typed = self.argument_value.trim();
+        let value = if typed.is_empty() {
+            format!("${top}")
+        } else if crate::graphql_builder_view::typed_variable(typed).is_some() {
+            typed.to_string()
+        } else {
+            let takes_string = self
+                .explorer_key
+                .as_deref()
+                .and_then(crate::graphql_builder_view::path_of_key)
+                .is_none_or(|key_path| {
+                    crate::graphql_builder_view::argument_takes_string(schema, &key_path)
+                });
+            crate::graphql_builder_view::argument_json(typed, takes_string)
+        };
+        let value = inner
+            .iter()
+            .rev()
+            .fold(value, |value, name| format!("{{ {name}: {value} }}"));
+        let field_def = self.field(owner, field)?;
+        let selection = field_def
+            .ty
+            .named_type()
+            .and_then(|name| schema.type_named(name))
+            .filter(|ty| !ty.fields.is_empty())
+            .map_or("", |_| " { … }");
+        Some(format!("{field}({top}: {value}){selection}"))
     }
 
     /// Follow a link to the type `name`.
@@ -351,6 +514,25 @@ impl GraphQlDocs {
                 };
                 Some(format!("{owner}.{}{args}: {}", field.name, field.ty))
             }
+            DocsPage::Argument { owner, field, path } => {
+                let input = self.input(owner, field, path)?;
+                let required = input.ty.kind == TypeKind::NonNull && input.default_value.is_none();
+                let mut parts = vec![input.ty.to_string()];
+                if required {
+                    parts.push(String::from("required"));
+                } else if let Some(default) = &input.default_value {
+                    parts.push(format!("= {default}"));
+                }
+                let of = if path.len() > 1 {
+                    let parent = path.get(..path.len() - 1).unwrap_or_default().join(".");
+                    format!("input field of {owner}.{field}({parent})")
+                } else {
+                    format!("argument of {owner}.{field}")
+                };
+                parts.push(of);
+                parts.push(String::from("sent with the request"));
+                Some(parts.join(" · "))
+            }
         }
     }
 
@@ -358,13 +540,16 @@ impl GraphQlDocs {
         match self.stack.last()? {
             DocsPage::Type(name) => self.schema.as_ref()?.type_named(name)?.description.clone(),
             DocsPage::Field { owner, field } => self.field(owner, field)?.description.clone(),
+            DocsPage::Argument { owner, field, path } => {
+                self.input(owner, field, path)?.description.clone()
+            }
         }
     }
 
     /// The current field's deprecation reason.
     pub fn deprecation(&self) -> Option<String> {
         match self.stack.last()? {
-            DocsPage::Type(_) => None,
+            DocsPage::Type(_) | DocsPage::Argument { .. } => None,
             DocsPage::Field { owner, field } => self.field(owner, field)?.deprecation.clone(),
         }
     }
@@ -404,6 +589,17 @@ impl GraphQlDocs {
                             ));
                             rows.extend(field.args.iter().map(argument_row));
                         }
+                    }
+                }
+                Some(DocsPage::Argument { owner, field, path }) => {
+                    let input_type = self
+                        .input(owner, field, path)
+                        .and_then(|input| input.ty.named_type())
+                        .and_then(|name| schema.type_named(name))
+                        .filter(|ty| !ty.input_fields.is_empty());
+                    if let Some(ty) = input_type {
+                        rows.push(DocsRow::Heading(SharedString::new_static("INPUT FIELDS")));
+                        rows.extend(ty.input_fields.iter().map(argument_row));
                     }
                 }
                 None => {}
@@ -476,7 +672,10 @@ impl GraphQlDocs {
                 ty,
                 detail,
                 deprecation,
+                argument,
             } => {
+                let argument = *argument;
+                let colors = cx.theme().colors();
                 let name_element = match field_of {
                     Some(owner) => {
                         let owner = owner.clone();
@@ -499,12 +698,38 @@ impl GraphQlDocs {
                     None => Label::new(name.clone())
                         .size(LabelSize::Small)
                         .content_font()
+                        .when(argument, |label| {
+                            label.color(Color::Custom(colors.syntax_key))
+                        })
+                        .truncate()
                         .into_any_element(),
                 };
                 base.role(Role::ListItem)
+                    .when(argument, |row| {
+                        // The Explorer's argument style: tint, accent bar, `$`.
+                        row.relative()
+                            .pl(DynamicSpacing::Base06.rems(cx))
+                            .bg(colors.ghost_element_hover)
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left_0()
+                                    .w(px_to_rems(2.))
+                                    .bg(colors.accent_background),
+                            )
+                            .child(
+                                Label::new(SharedString::new_static("$"))
+                                    .size(LabelSize::Small)
+                                    .content_font()
+                                    .color(Color::Custom(colors.syntax_key)),
+                            )
+                    })
                     .child(
                         div()
                             .flex_none()
+                            .when(argument, |name| name.flex_shrink_0().min_w_0())
                             .when(deprecation.is_some(), |name| {
                                 name.line_through().opacity(0.6)
                             })
@@ -639,20 +864,38 @@ impl Render for GraphQlDocs {
             .gap(DynamicSpacing::Base04.rems(cx))
             .child(self.render_breadcrumb(cx))
             .child(
-                div()
-                    .id("graphql-docs-title")
-                    .track_focus(&self.focus_handle)
-                    .aria_label(SharedString::from(format!("Docs title: {title}")))
-                    .when(deprecation.is_some(), |title| title.line_through())
-                    .child(Label::new(title).size(LabelSize::Large).content_font()),
+                h_flex()
+                    .gap(DynamicSpacing::Base06.rems(cx))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id("graphql-docs-title")
+                            .min_w_0()
+                            .track_focus(&self.focus_handle)
+                            .aria_label(SharedString::from(format!("Docs title: {title}")))
+                            .when(deprecation.is_some(), |title| title.line_through())
+                            .child(
+                                Label::new(title)
+                                    .size(LabelSize::Large)
+                                    .content_font()
+                                    .truncate(),
+                            ),
+                    )
+                    .children(self.kind().map(|kind| render_kind_badge(kind, cx))),
             )
             .children(self.signature().map(|signature| {
+                let argument = matches!(self.stack.last(), Some(DocsPage::Argument { .. }));
                 div().debug_selector(|| DOCS_SIGNATURE.to_string()).child(
                     Label::new(signature)
                         .size(LabelSize::Small)
-                        .content_font()
-                        .color(Color::Accent),
+                        .when(!argument, |label| label.content_font().color(Color::Accent))
+                        .when(argument, |label| label.color(Color::Muted)),
                 )
+            }))
+            .children(self.field_summary().map(|summary| {
+                Label::new(summary)
+                    .size(LabelSize::Small)
+                    .color(Color::Muted)
             }))
             .children(self.description().map(|description| {
                 Label::new(description)
@@ -674,8 +917,137 @@ impl Render for GraphQlDocs {
                             .color(Color::Warning),
                     )
             }))
+            .children(self.render_argument_sections(cx))
+            .children(self.response_path().map(|path| {
+                v_flex()
+                    .gap(DynamicSpacing::Base02.rems(cx))
+                    .child(section_heading("IN RESPONSE AT"))
+                    .child(
+                        div()
+                            .id(DOCS_RESPONSE_PATH)
+                            .debug_selector(|| DOCS_RESPONSE_PATH.to_string())
+                            .min_w_0()
+                            .tooltip(Tooltip::text(path.clone()).builder())
+                            .child(
+                                Label::new(path)
+                                    .size(LabelSize::Small)
+                                    .content_font()
+                                    .color(Color::Muted)
+                                    .truncate(),
+                            ),
+                    )
+            }))
             .child(v_flex().flex_1().min_h_0().child(list))
     }
+}
+
+impl GraphQlDocs {
+    /// An argument page's VALUE (what was typed, and "Use variable $name") and SENT AS.
+    fn render_argument_sections(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let top = self.top_argument()?.to_string();
+        let sent_as = self.sent_as()?;
+        let colors = cx.theme().colors();
+        let value = self.argument_value.clone();
+        let value_color = crate::graphql_explorer::argument_value_color(&value, cx);
+        let shown = if value.trim().is_empty() {
+            SharedString::new_static("value")
+        } else {
+            SharedString::from(value)
+        };
+        let key = self.explorer_key.clone();
+        let nested = self
+            .stack
+            .last()
+            .is_some_and(|page| matches!(page, DocsPage::Argument { path, .. } if path.len() > 1));
+        Some(
+            v_flex()
+                .gap(DynamicSpacing::Base04.rems(cx))
+                .child(section_heading("VALUE"))
+                .child(
+                    div()
+                        .id("graphql-docs-value")
+                        .aria_label(SharedString::from(format!("Value of {top}: {shown}")))
+                        .px(DynamicSpacing::Base06.rems(cx))
+                        .py(DynamicSpacing::Base02.rems(cx))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.editor_background)
+                        .min_w_0()
+                        .child(
+                            Label::new(shown)
+                                .size(LabelSize::Small)
+                                .content_font()
+                                .color(value_color)
+                                .truncate(),
+                        ),
+                )
+                .when(!nested, |section| {
+                    section.child(
+                        h_flex()
+                            .debug_selector(|| DOCS_USE_VARIABLE.to_string())
+                            .child(
+                                Button::new(
+                                    ElementId::Name(SharedString::new_static(DOCS_USE_VARIABLE)),
+                                    SharedString::from(format!("Use variable ${top}")),
+                                )
+                                .role(Role::Link)
+                                .style(ButtonStyle::Transparent)
+                                .size(ButtonSize::Compact)
+                                .label_color(Color::Accent)
+                                .tooltip(Tooltip::text(format!("Pass {top} the variable ${top}")))
+                                .on_click(cx.listener(
+                                    move |this, _event, _window, cx| {
+                                        if let Some(key) = key.clone() {
+                                            let value = format!("${top}");
+                                            this.set_argument_value(value.clone(), cx);
+                                            cx.emit(DocsEvent::SetArgumentValue { key, value });
+                                        }
+                                    },
+                                )),
+                            ),
+                    )
+                })
+                .child(section_heading("SENT AS"))
+                .child(
+                    div()
+                        .id(DOCS_SENT_AS)
+                        .debug_selector(|| DOCS_SENT_AS.to_string())
+                        .min_w_0()
+                        .tooltip(Tooltip::text(sent_as.clone()).builder())
+                        .child(
+                            // Wraps: the call is the point of the section.
+                            Label::new(sent_as).size(LabelSize::Small).content_font(),
+                        ),
+                ),
+        )
+    }
+}
+
+fn section_heading(text: &'static str) -> Label {
+    Label::new(SharedString::new_static(text))
+        .size(LabelSize::XSmall)
+        .weight(gpui::FontWeight::SEMIBOLD)
+        .color(Color::Muted)
+}
+
+/// The page's kind as a small pill: ARGUMENT or FIELD.
+fn render_kind_badge(kind: &'static str, cx: &App) -> impl IntoElement {
+    let status = cx.theme().status();
+    div()
+        .debug_selector(|| DOCS_KIND_BADGE.to_string())
+        .flex_none()
+        .px(DynamicSpacing::Base04.rems(cx))
+        .rounded_full()
+        .border_1()
+        .border_color(status.info_border)
+        .bg(status.info_background)
+        .child(
+            Label::new(SharedString::new_static(kind))
+                .size(LabelSize::XSmall)
+                .weight(gpui::FontWeight::SEMIBOLD)
+                .color(Color::Info),
+        )
 }
 
 #[cfg(test)]

@@ -1290,6 +1290,12 @@ impl TextInput {
         self
     }
 
+    /// Change the text colour of a live field (see [`Self::with_text_color`]).
+    pub fn set_text_color(&mut self, color: Color, cx: &mut Context<Self>) {
+        self.text_color = color;
+        cx.notify();
+    }
+
     /// Draw the text and placeholder of a disabled field in `color` instead of
     /// [`Color::Disabled`].
     pub fn with_disabled_text_color(mut self, color: Color) -> Self {

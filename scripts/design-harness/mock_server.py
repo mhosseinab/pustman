@@ -3,7 +3,13 @@
 environment points at (api.dev.orbit.example, shop.dev.orbit.example) on 127.0.0.1:443
 with a certificate signed by the harness CA. Routes live in ROUTES; add one per board
 that needs a response. Deterministic: no clocks, no randomness."""
-import http.server, json, ssl, sys
+import http.server, json, os, ssl, sys
+
+# The Explorer boards (Figma 126:3714) browse a schema; an introspection query to
+# /graphql gets this one instead of the Product query's data.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "fixtures", "09-graphql", "explorer-schema.json"), encoding="utf-8") as schema:
+    EXPLORER_SCHEMA = schema.read()
 
 ORDERS = {
     "data": [
@@ -42,10 +48,11 @@ ROUTES = {
 class Handler(http.server.BaseHTTPRequestHandler):
     def _serve(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        request_body = self.rfile.read(length) if length else b""
         status, headers, body = ROUTES.get((self.command, self.path.split("?")[0]),
                                            (404, {"Content-Type": "text/plain"}, "no fixture route"))
+        if self.path.split("?")[0] == "/graphql" and b"__schema" in request_body:
+            status, headers, body = 200, {"Content-Type": "application/json"}, EXPLORER_SCHEMA
         data = body.encode()
         if isinstance(headers, list):
             # A board's exact header list: no automatic Server/Date, nothing added, and

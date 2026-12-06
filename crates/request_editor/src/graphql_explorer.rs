@@ -14,6 +14,11 @@
 //! [`EXPLORER_CONTEXT`] — a component's navigation gestures, bound in code like the
 //! Collections tree's (`collections_panel::navigation`).
 //!
+//! An expanded field lists its ARGUMENTS (when it has any) and then what it RETURNS
+//! (Figma 126:3714). Argument rows carry a `$`, an accent bar and a value box instead of
+//! a checkbox; input-object arguments expand into their input fields. The group labels
+//! are not selectable, so the arrow keys pass over them.
+//!
 //! `Decision:` a field with required arguments inserts them as operation-variable
 //! placeholders, `country(code: $code)` — the shape the board's query shows; the user
 //! declares the variable, and the builder writes the declarations.
@@ -30,10 +35,10 @@ use std::sync::Arc;
 use api_model::ItemId;
 
 use crate::graphql_builder_view::{
-    BUILDER_BANNER_SELECTOR, BUILDER_CHECK_PREFIX, BuilderSelection, PARSE_ERROR_BANNER,
-    path_of_key,
+    ARGUMENT_GLYPH_PREFIX, BUILDER_BANNER_SELECTOR, BUILDER_CHECK_PREFIX, BuilderSelection,
+    PARSE_ERROR_BANNER, path_of_key, typed_variable,
 };
-use crate::graphql_docs::GraphQlDocs;
+use crate::graphql_docs::{DocsEvent, GraphQlDocs};
 use gpui::{
     Entity, EventEmitter, Focusable, KeyBinding, Role, ScrollStrategy, Stateful, Subscription,
     UniformListDecoration, UniformListScrollHandle, WeakEntity, uniform_list,
@@ -136,8 +141,14 @@ const PIXELS_PER_DESIGN_REM: f32 = 16.;
 const SKELETON_ROWS: usize = 6;
 const SKELETON_NAME_WIDTHS_PX: [f32; 4] = [72., 120., 96., 140.];
 const SKELETON_TYPE_WIDTH_PX: f32 = 56.;
-/// The widest an argument's inline value box grows (board: a short code box).
-const ARGUMENT_VALUE_WIDTH_PX: f32 = 120.;
+/// The argument value box's fixed width (Figma 126:2768).
+const ARGUMENT_VALUE_WIDTH_PX: f32 = 96.;
+/// The accent bar down the left of an argument row.
+const ARGUMENT_BAR_PX: f32 = 2.;
+/// Test hook prefix: an argument row's value box, followed by the row's key.
+pub const ARGUMENT_VALUE_PREFIX: &str = "graphql-builder-value-box-";
+/// Test hook: the legend under the tree.
+pub const EXPLORER_LEGEND_SELECTOR: &str = "graphql-explorer-legend";
 
 /// What the Explorer asks of the GraphQL editor that mounts it.
 #[derive(Clone, Debug, PartialEq)]
@@ -203,12 +214,25 @@ pub enum ExplorerRow {
         expanded: bool,
         insert: String,
     },
-    /// An argument of an expanded field.
+    /// The label over an expanded field's arguments or its return type's fields:
+    /// "ARGUMENTS 1", "RETURNS User". Keyboard navigation skips it.
+    Group {
+        key: SharedString,
+        depth: usize,
+        title: SharedString,
+        detail: SharedString,
+    },
+    /// An argument of an expanded field, or an input field of an expanded
+    /// input-object argument (`Mutation/addComment(input.body)`).
     Argument {
         key: SharedString,
         depth: usize,
         name: SharedString,
         ty: SharedString,
+        required: bool,
+        /// An input-object argument: it expands into its input fields.
+        expandable: bool,
+        expanded: bool,
     },
 }
 
@@ -216,7 +240,9 @@ impl ExplorerRow {
     fn key(&self) -> SharedString {
         match self {
             Self::Section { label, .. } => label.clone(),
-            Self::Field { key, .. } | Self::Argument { key, .. } => key.clone(),
+            Self::Field { key, .. } | Self::Argument { key, .. } | Self::Group { key, .. } => {
+                key.clone()
+            }
         }
     }
 
@@ -226,13 +252,21 @@ impl ExplorerRow {
             Self::Section { label, count } => format!("{label} {count}"),
             Self::Field { name, args, ty, .. } => format!("{name}{args}: {ty}"),
             Self::Argument { name, ty, .. } => format!("{name}: {ty} (argument)"),
+            Self::Group { title, detail, .. } => format!("{title} {detail}"),
         }
+    }
+
+    /// Whether keyboard navigation and clicks can land on the row.
+    fn selectable(&self) -> bool {
+        !matches!(self, Self::Section { count: 0, .. } | Self::Group { .. })
     }
 
     fn depth(&self) -> usize {
         match self {
             Self::Section { .. } => 0,
-            Self::Field { depth, .. } | Self::Argument { depth, .. } => *depth,
+            Self::Field { depth, .. }
+            | Self::Argument { depth, .. }
+            | Self::Group { depth, .. } => *depth,
         }
     }
 }
@@ -411,6 +445,8 @@ impl GraphQlExplorer {
                 .with_content_font()
                 .in_field_box()
         });
+        // Tab from the tree reaches the selected argument's value box.
+        argument_value.read(cx).focus_handle(cx).tab_stop(true);
         let subscriptions = vec![
             cx.subscribe(&search, |this, _, event, cx| {
                 if matches!(event, TextInputEvent::Changed) {
@@ -420,7 +456,9 @@ impl GraphQlExplorer {
             cx.subscribe(&argument_value, |this, input, event, cx| match event {
                 TextInputEvent::Changed => {
                     let text = input.read(cx).text();
-                    this.argument_value_changed(text);
+                    let color = argument_value_color(&text, cx);
+                    input.update(cx, |input, cx| input.set_text_color(color, cx));
+                    this.argument_value_changed(text, cx);
                 }
                 TextInputEvent::Submitted => this.commit_argument_value(cx),
             }),
@@ -438,6 +476,13 @@ impl GraphQlExplorer {
                 cx.notify();
             }),
         ];
+        let docs = cx.new(GraphQlDocs::new);
+        let mut subscriptions = subscriptions;
+        subscriptions.push(cx.subscribe(&docs, |this, _, event, cx| match event {
+            DocsEvent::SetArgumentValue { key, value } => {
+                this.set_argument_text(key.clone(), value.clone(), cx)
+            }
+        }));
         let session = ExplorerSession::default();
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
@@ -451,7 +496,7 @@ impl GraphQlExplorer {
             search_depth: 1,
             scroll: UniformListScrollHandle::new(),
             collapsed: GraphQlExplorerLayout::get(cx).collapsed,
-            docs: cx.new(GraphQlDocs::new),
+            docs,
             docs_key: None,
             docs_open: session.docs_open,
             folded_sections: session.folded_sections,
@@ -526,8 +571,14 @@ impl GraphQlExplorer {
         }
         self.docs_key = self.selected.clone();
         let key = self.selected.clone();
+        let value = key
+            .as_ref()
+            .and_then(|key| self.argument_texts.get(key))
+            .cloned()
+            .unwrap_or_default();
         self.docs.update(cx, |docs, cx| {
-            docs.show_explorer_key(key.as_ref().map(|key| key.as_ref()), cx)
+            docs.show_explorer_key(key.as_ref().map(|key| key.as_ref()), cx);
+            docs.set_argument_value(value, cx);
         });
     }
 
@@ -725,12 +776,19 @@ impl GraphQlExplorer {
     fn surviving_ancestor(&self) -> Option<SharedString> {
         let mut key = self.selected.as_ref()?.to_string();
         loop {
-            let cut = if key.ends_with(')') {
-                key.rfind('(')
-            } else {
-                key.rfind('/')
-            }?;
-            key.truncate(cut);
+            let open = key.rfind('(');
+            let dot = key
+                .rfind('.')
+                .filter(|dot| open.is_some_and(|open| *dot > open));
+            match (key.ends_with(')'), dot) {
+                // An input field steps out to the argument holding it.
+                (true, Some(dot)) => {
+                    key.truncate(dot);
+                    key.push(')');
+                }
+                (true, None) => key.truncate(open?),
+                _ => key.truncate(key.rfind('/')?),
+            }
             if let Some(row) = self.rows.iter().find(|row| row.key().as_ref() == key) {
                 return Some(row.key());
             }
@@ -769,25 +827,46 @@ impl GraphQlExplorer {
             && !path_types.iter().any(|seen| seen == named);
         let mut children = Vec::new();
         if opened || searched {
+            let mut arguments = Vec::new();
             for argument in &field.args {
-                let argument_type = argument.ty.to_string();
-                if query.is_empty()
-                    || argument.name.to_lowercase().contains(query)
-                    || argument_type.to_lowercase().contains(query)
-                {
-                    children.push(ExplorerRow::Argument {
-                        key: format!("{key}({})", argument.name).into(),
-                        depth: depth + 1,
-                        name: argument.name.clone().into(),
-                        ty: argument_type.into(),
-                    });
-                }
+                self.push_argument(
+                    schema,
+                    argument,
+                    &format!("{key}({}", argument.name),
+                    depth + 1,
+                    query,
+                    &mut Vec::new(),
+                    &mut arguments,
+                );
+            }
+            if !arguments.is_empty() {
+                let count = arguments
+                    .iter()
+                    .filter(|row| row.depth() == depth + 1)
+                    .count();
+                children.push(ExplorerRow::Group {
+                    key: format!("{key}#arguments").into(),
+                    depth: depth + 1,
+                    title: SharedString::new_static("ARGUMENTS"),
+                    detail: count.to_string().into(),
+                });
+                children.append(&mut arguments);
             }
             path_types.push(named.to_string());
+            let mut fields = Vec::new();
             for child in child_fields {
-                self.push_field(schema, child, &key, query, path_types, &mut children);
+                self.push_field(schema, child, &key, query, path_types, &mut fields);
             }
             path_types.pop();
+            if !fields.is_empty() {
+                children.push(ExplorerRow::Group {
+                    key: format!("{key}#returns").into(),
+                    depth: depth + 1,
+                    title: SharedString::new_static("RETURNS"),
+                    detail: named.to_string().into(),
+                });
+                children.append(&mut fields);
+            }
         }
         let matches = query.is_empty()
             || field.name.to_lowercase().contains(query)
@@ -809,6 +888,64 @@ impl GraphQlExplorer {
             expandable,
             expanded,
             insert: field_insertion(field),
+        });
+        rows.extend(children);
+    }
+
+    /// Push the argument (or input field) whose key is `open_key` + `)` and, when it is
+    /// an expanded input object, its input fields. `seen` holds the input types above
+    /// it, so a recursive input type stops instead of nesting forever.
+    #[allow(clippy::too_many_arguments)]
+    fn push_argument(
+        &self,
+        schema: &GraphQlSchema,
+        argument: &InputValue,
+        open_key: &str,
+        depth: usize,
+        query: &str,
+        seen: &mut Vec<String>,
+        rows: &mut Vec<ExplorerRow>,
+    ) {
+        let key = format!("{open_key})");
+        let ty = argument.ty.to_string();
+        let named = argument.ty.named_type().unwrap_or_default();
+        let input_fields = schema
+            .type_named(named)
+            .filter(|ty| ty.kind == TypeKind::InputObject)
+            .map(|ty| ty.input_fields.as_slice())
+            .unwrap_or_default();
+        let expandable = !input_fields.is_empty() && !seen.iter().any(|seen| seen == named);
+        let expanded = expandable && self.expanded.contains(&key);
+        let mut children = Vec::new();
+        if expanded {
+            seen.push(named.to_string());
+            for input in input_fields {
+                self.push_argument(
+                    schema,
+                    input,
+                    &format!("{open_key}.{}", input.name),
+                    depth + 1,
+                    query,
+                    seen,
+                    &mut children,
+                );
+            }
+            seen.pop();
+        }
+        let matches = query.is_empty()
+            || argument.name.to_lowercase().contains(query)
+            || ty.to_lowercase().contains(query);
+        if !matches && children.is_empty() {
+            return;
+        }
+        rows.push(ExplorerRow::Argument {
+            key: key.into(),
+            depth,
+            name: argument.name.clone().into(),
+            ty: ty.into(),
+            required: is_required(argument),
+            expandable,
+            expanded,
         });
         rows.extend(children);
     }
@@ -853,7 +990,7 @@ impl GraphQlExplorer {
             let Some(row) = usize::try_from(index).ok().and_then(|i| self.rows.get(i)) else {
                 return;
             };
-            if !matches!(row, ExplorerRow::Section { count: 0, .. }) {
+            if row.selectable() {
                 break;
             }
         }
@@ -893,7 +1030,34 @@ impl GraphQlExplorer {
                 self.expanded.insert(key.to_string());
                 self.rebuild(cx);
             }
-            (ExplorerRow::Field { expanded: true, .. }, true) => self.move_selection(1, cx),
+            (
+                ExplorerRow::Argument {
+                    key,
+                    expandable: true,
+                    expanded: false,
+                    ..
+                },
+                true,
+            ) => {
+                self.expanded.insert(key.to_string());
+                self.rebuild(cx);
+            }
+            (
+                ExplorerRow::Field { expanded: true, .. }
+                | ExplorerRow::Argument { expanded: true, .. },
+                true,
+            ) => self.move_selection(1, cx),
+            (
+                ExplorerRow::Argument {
+                    key,
+                    expanded: true,
+                    ..
+                },
+                false,
+            ) => {
+                self.expanded.remove(key.as_ref());
+                self.rebuild(cx);
+            }
             (
                 ExplorerRow::Field {
                     key,
@@ -911,7 +1075,7 @@ impl GraphQlExplorer {
                 let parent = self.rows.get(..index).and_then(|above| {
                     above
                         .iter()
-                        .rposition(|candidate| candidate.depth() < depth)
+                        .rposition(|candidate| candidate.depth() < depth && candidate.selectable())
                 });
                 if let Some(parent) = parent {
                     self.select_index(parent, cx);
@@ -926,13 +1090,24 @@ impl GraphQlExplorer {
             self.toggle_section(index, cx);
             return;
         }
+        if !self.rows.get(index).is_some_and(ExplorerRow::selectable) {
+            return;
+        }
         self.select_index(index, cx);
-        if let Some(ExplorerRow::Field {
-            key,
-            expandable: true,
-            expanded,
-            ..
-        }) = self.rows.get(index)
+        if let Some(
+            ExplorerRow::Field {
+                key,
+                expandable: true,
+                expanded,
+                ..
+            }
+            | ExplorerRow::Argument {
+                key,
+                expandable: true,
+                expanded,
+                ..
+            },
+        ) = self.rows.get(index)
         {
             let key = key.to_string();
             if *expanded {
@@ -1016,7 +1191,13 @@ impl GraphQlExplorer {
         if self.builder.is_unparseable() {
             return;
         }
-        if let Some(path) = path_of_key(key) {
+        // An input field is part of its argument's value, not a selection of its own.
+        if let Some(path) = path_of_key(key).filter(|path| {
+            !path
+                .argument
+                .as_deref()
+                .is_some_and(|name| name.contains('.'))
+        }) {
             cx.emit(ExplorerEvent::Toggle(path));
         }
     }
@@ -1066,7 +1247,15 @@ impl GraphQlExplorer {
         let key = self
             .selected_index()
             .and_then(|index| self.rows.get(index))
-            .filter(|row| matches!(row, ExplorerRow::Argument { .. }))
+            .filter(|row| {
+                matches!(
+                    row,
+                    ExplorerRow::Argument {
+                        expandable: false,
+                        ..
+                    }
+                )
+            })
             .map(ExplorerRow::key);
         if key == self.value_key {
             return;
@@ -1078,22 +1267,50 @@ impl GraphQlExplorer {
             .cloned()
             .unwrap_or_default();
         self.value_key = key;
-        self.argument_value
-            .update(cx, |input, cx| input.set_text(&text, cx));
+        let color = argument_value_color(&text, cx);
+        self.argument_value.update(cx, |input, cx| {
+            input.set_text(&text, cx);
+            input.set_text_color(color, cx);
+        });
     }
 
-    fn argument_value_changed(&mut self, text: String) {
+    fn argument_value_changed(&mut self, text: String, cx: &mut Context<Self>) {
         if let Some(key) = self.value_key.clone() {
+            if self.docs_key.as_ref() == Some(&key) {
+                let shown = text.clone();
+                self.docs
+                    .update(cx, |docs, cx| docs.set_argument_value(shown, cx));
+            }
             self.argument_texts.insert(key, text);
+            cx.notify();
         }
+    }
+
+    /// Give argument row `key` the value `text` and send it, as Enter in its box would.
+    pub fn set_argument_text(&mut self, key: SharedString, text: String, cx: &mut Context<Self>) {
+        self.argument_texts.insert(key.clone(), text.clone());
+        if self.value_key.as_ref() == Some(&key) {
+            self.argument_value
+                .update(cx, |input, cx| input.set_text(&text, cx));
+        }
+        self.commit_value_of(key, cx);
+        cx.notify();
+    }
+
+    /// The value typed for argument row `key`.
+    pub fn argument_text(&self, key: &str) -> Option<&str> {
+        self.argument_texts.get(key).map(String::as_str)
     }
 
     /// Enter, blur or moving to another row: send the typed value once, so the tick
     /// and its value land as one undo step rather than one per keystroke.
     fn commit_argument_value(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.value_key.clone() else {
-            return;
-        };
+        if let Some(key) = self.value_key.clone() {
+            self.commit_value_of(key, cx);
+        }
+    }
+
+    fn commit_value_of(&mut self, key: SharedString, cx: &mut Context<Self>) {
         let text = self.argument_texts.get(&key).cloned().unwrap_or_default();
         if self.committed_texts.get(&key) == Some(&text)
             || (text.is_empty() && !self.committed_texts.contains_key(&key))
@@ -1208,7 +1425,8 @@ impl GraphQlExplorer {
                         .flex_none()
                         .child(Label::new(name.clone()).size(LabelSize::Small)),
                 )
-                .when(!hint.is_empty(), |row| {
+                // The arguments are listed under the open field; the hint would repeat them.
+                .when(!hint.is_empty() && !*expanded, |row| {
                     row.child(
                         div()
                             .min_w_0()
@@ -1225,17 +1443,96 @@ impl GraphQlExplorer {
                 .child(div().flex_1())
                 .child(type_label(&key, ty))
                 .into_any_element(),
-            ExplorerRow::Argument { name, ty, .. } => self
-                .row_frame(base, index, key.clone(), selected, focused, cx)
-                .child(chevron_slot(None))
-                .children(self.render_check(&key, name, cx))
-                .child(code_label(
-                    SharedString::from(format!("{name}:")),
-                    Color::Muted,
-                ))
-                .child(self.render_argument_value(&key, selected, window, cx))
-                .child(code_label(ty.clone(), Color::Placeholder))
-                .into_any_element(),
+            ExplorerRow::Argument {
+                name,
+                ty,
+                required,
+                expandable,
+                expanded,
+                ..
+            } => {
+                let colors = cx.theme().colors();
+                let shown_type = ty.strip_suffix('!').unwrap_or(ty);
+                // The tint goes on first, so the selected and hover fills win over it.
+                let row = self
+                    .row_frame(
+                        base.bg(colors.ghost_element_hover),
+                        index,
+                        key.clone(),
+                        selected,
+                        focused,
+                        cx,
+                    )
+                    .when(*expandable, |row| row.aria_expanded(*expanded))
+                    .child(argument_bar(depth, cx))
+                    .child(chevron_slot(expandable.then_some(*expanded)))
+                    .child(argument_glyph(&key, cx))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(code_label(name.clone(), syntax_key_color(cx))),
+                    )
+                    // The type and its `!` take only the room the name leaves, so the
+                    // type truncates first and the name only once the type is gone.
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(DynamicSpacing::Base02.rems(cx))
+                            .child(
+                                div()
+                                    .id(ElementId::Name(SharedString::from(format!(
+                                        "{EXPLORER_TYPE_PREFIX}{key}"
+                                    ))))
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .tooltip(Tooltip::text(ty.clone()).builder())
+                                    .child(code_label(
+                                        SharedString::from(shown_type.to_string()),
+                                        Color::Muted,
+                                    )),
+                            )
+                            .when(*required, |types| {
+                                types.child(
+                                    div().flex_none().child(code_label(
+                                        SharedString::new_static("!"),
+                                        Color::Error,
+                                    )),
+                                )
+                            }),
+                    );
+                if *expandable {
+                    row.into_any_element()
+                } else {
+                    row.child(self.render_argument_value(&key, name, selected, window, cx))
+                        .into_any_element()
+                }
+            }
+            ExplorerRow::Group { title, detail, .. } => {
+                let detail_color = if title.as_ref() == "RETURNS" {
+                    Color::Accent
+                } else {
+                    Color::Muted
+                };
+                base.role(Role::Heading)
+                    .child(chevron_slot(None))
+                    .child(
+                        div().flex_none().child(
+                            Label::new(title.clone())
+                                .size(LabelSize::XSmall)
+                                .weight(gpui::FontWeight::SEMIBOLD)
+                                .color(Color::Muted),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(code_label(detail.clone(), detail_color)),
+                    )
+                    .into_any_element()
+            }
         }
     }
 
@@ -1285,19 +1582,25 @@ impl GraphQlExplorer {
     fn render_argument_value(
         &self,
         key: &SharedString,
+        name: &SharedString,
         selected: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors();
+        let selector = format!("{ARGUMENT_VALUE_PREFIX}{key}");
         let frame = field_box(&self.argument_value.focus_handle(cx), window, cx)
             .id(ElementId::Name(SharedString::from(format!(
                 "graphql-builder-value-{key}"
             ))))
+            .debug_selector(move || selector.clone())
+            .aria_label(SharedString::from(format!("Value of the {name} argument")))
             // The row's click focuses the tree; a click in the box keeps the box focused.
             .on_click(|_event, _window, cx| cx.stop_propagation())
-            .flex_1()
-            .max_w(px_to_rems(ARGUMENT_VALUE_WIDTH_PX))
+            // A fixed width: in deep nesting the name gives way, never the box.
+            .flex_none()
+            .w(px_to_rems(ARGUMENT_VALUE_WIDTH_PX))
+            .overflow_hidden()
             .bg(colors.editor_background);
         if selected && self.value_key.as_ref() == Some(key) {
             return frame
@@ -1305,10 +1608,11 @@ impl GraphQlExplorer {
                 .into_any_element();
         }
         let text = self.argument_texts.get(key).cloned().unwrap_or_default();
-        let (text, color) = if text.is_empty() {
-            (SharedString::new_static("value"), Color::Placeholder)
+        let color = argument_value_color(&text, cx);
+        let text = if text.is_empty() {
+            SharedString::new_static("value")
         } else {
-            (SharedString::from(text), Color::Default)
+            SharedString::from(text)
         };
         frame.child(code_label(text, color)).into_any_element()
     }
@@ -1999,7 +2303,8 @@ fn type_label(key: &SharedString, ty: &SharedString) -> impl IntoElement {
     div()
         .id(ElementId::Name(SharedString::from(selector.clone())))
         .debug_selector(move || selector.clone())
-        .flex_none()
+        // Shrinks before it overflows the panel's right edge; the label ellipsizes.
+        .min_w_0()
         .max_w(px_to_rems(TYPE_MAX_PX))
         .overflow_hidden()
         .tooltip(Tooltip::text(ty.clone()).builder())
@@ -2007,6 +2312,106 @@ fn type_label(key: &SharedString, ty: &SharedString) -> impl IntoElement {
             SharedString::from(fit_type_name(ty, TYPE_MAX_CHARS)),
             Color::Accent,
         ))
+}
+
+/// The 2 px accent bar at the left edge of an argument row's indent.
+fn argument_bar(depth: usize, cx: &App) -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(px_to_rems(
+            row_indent_px(depth.saturating_sub(1)) + CHEVRON_SLOT_PX,
+        ))
+        .w(px_to_rems(ARGUMENT_BAR_PX))
+        .bg(cx.theme().colors().accent_background)
+}
+
+/// The `$` that marks an argument, in the column the field rows' checkboxes use.
+fn argument_glyph(key: &SharedString, cx: &App) -> impl IntoElement {
+    let selector = format!("{ARGUMENT_GLYPH_PREFIX}{key}");
+    div()
+        .debug_selector(move || selector.clone())
+        .flex_none()
+        .child(code_label(
+            SharedString::new_static("$"),
+            syntax_key_color(cx),
+        ))
+}
+
+/// The colour argument names and the `$` glyph share (Figma: `syntax_key`).
+fn syntax_key_color(cx: &App) -> Color {
+    // The theme's code-key token; `Color` has no variant for it.
+    Color::Custom(cx.theme().colors().syntax_key)
+}
+
+/// A typed value's colour: a `$variable` in the variable colour, a literal in the
+/// string colour, the placeholder when empty.
+pub(crate) fn argument_value_color(text: &str, cx: &App) -> Color {
+    let colors = cx.theme().colors();
+    if text.trim().is_empty() {
+        Color::Placeholder
+    } else if typed_variable(text).is_some() {
+        Color::Custom(colors.variable_resolved)
+    } else {
+        Color::Custom(colors.syntax_string)
+    }
+}
+
+/// The legend under the tree: what a `$` row and a checkbox row are.
+fn render_legend(cx: &App) -> impl IntoElement {
+    let colors = cx.theme().colors();
+    let line = |marker: AnyElement, name_color: Color, text: &'static str| {
+        h_flex()
+            .gap(DynamicSpacing::Base04.rems(cx))
+            .items_center()
+            .child(marker)
+            .child(code_label(SharedString::new_static("name"), name_color))
+            .child(
+                div().min_w_0().child(
+                    Label::new(SharedString::new_static(text))
+                        .size(LabelSize::XSmall)
+                        .color(Color::Muted)
+                        .truncate(),
+                ),
+            )
+    };
+    let argument_marker = h_flex()
+        .gap(DynamicSpacing::Base02.rems(cx))
+        .child(
+            div()
+                .w(px_to_rems(ARGUMENT_BAR_PX))
+                .h(px_to_rems(12.))
+                .bg(colors.accent_background),
+        )
+        .child(code_label(
+            SharedString::new_static("$"),
+            syntax_key_color(cx),
+        ))
+        .into_any_element();
+    let field_marker = div()
+        .size(px_to_rems(10.))
+        .rounded_xs()
+        .border_1()
+        .border_color(colors.border)
+        .into_any_element();
+    v_flex()
+        .id(ElementId::Name(SharedString::new_static(
+            EXPLORER_LEGEND_SELECTOR,
+        )))
+        .debug_selector(|| EXPLORER_LEGEND_SELECTOR.to_string())
+        .role(Role::Group)
+        .aria_label(SharedString::new_static(
+            "Legend: a $ row is an argument, a value you send; a checkbox row is a field, data the server returns",
+        ))
+        .flex_none()
+        .px(DynamicSpacing::Base08.rems(cx))
+        .py(DynamicSpacing::Base04.rems(cx))
+        .gap(DynamicSpacing::Base02.rems(cx))
+        .border_t_1()
+        .border_color(colors.border_variant)
+        .child(line(argument_marker, syntax_key_color(cx), "Argument: a value you send"))
+        .child(line(field_marker, Color::Default, "Field: data the server returns"))
 }
 
 fn code_label(text: SharedString, color: Color) -> Label {
@@ -2114,6 +2519,14 @@ impl Render for GraphQlExplorer {
                         .child(tree),
                 )
             })
+            // `Decision:` the legend explains `$` rows against checkbox rows, so it
+            // shows while argument rows are listed; a short panel keeps its tree rows.
+            .when(
+                self.rows
+                    .iter()
+                    .any(|row| matches!(row, ExplorerRow::Argument { .. })),
+                |column| column.child(render_legend(cx)),
+            )
             // Last, so the handle paints over the border without taking layout room.
             .child(self.render_resize_handle(cx))
             .into_any_element()
@@ -2139,3 +2552,7 @@ mod sections_tests;
 #[cfg(test)]
 #[path = "graphql_explorer_sticky_tests.rs"]
 mod sticky_tests;
+
+#[cfg(test)]
+#[path = "graphql_explorer_arguments_tests.rs"]
+mod arguments_tests;
