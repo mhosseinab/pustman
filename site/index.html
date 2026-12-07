@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pustman — free, open-source Postman alternative you share through Git</title>
-<meta name="description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
-<meta name="keywords" content="Postman alternative, open source API client, REST client, GraphQL client, WebSocket client, Socket.IO, Rust, GPUI, Git, Insomnia alternative, Bruno alternative">
+<meta name="description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta name="keywords" content="Postman alternative, open source API client, REST client, GraphQL client, gRPC client, WebSocket client, Socket.IO, Rust, GPUI, Git, Insomnia alternative, Bruno alternative">
 <link rel="canonical" href="https://mhosseinab.github.io/pustman/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0e1116">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pustman">
 <meta property="og:title" content="Pustman — the API client your team shares through Git">
-<meta property="og:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta property="og:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
 <meta property="og:url" content="https://mhosseinab.github.io/pustman/">
 <meta property="og:image" content="https://mhosseinab.github.io/pustman/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,10 +20,10 @@
 <meta property="og:image:alt" content="Pustman request editor with the tagline: the API client your team shares through Git">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pustman — the API client your team shares through Git">
-<meta name="twitter:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
+<meta name="twitter:description" content="Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.">
 <meta name="twitter:image" content="https://mhosseinab.github.io/pustman/og.png">
 <link rel="alternate" type="text/plain" title="LLM summary" href="https://mhosseinab.github.io/pustman/llms.txt">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Pustman", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "description": "Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.", "url": "https://mhosseinab.github.io/pustman/", "downloadUrl": "https://github.com/mhosseinab/pustman/releases", "codeRepository": "https://github.com/mhosseinab/pustman", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/pustman/og.png", "screenshot": "https://mhosseinab.github.io/pustman/screenshots/request-editor.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "keywords": "API client, Postman alternative, REST client, GraphQL client, WebSocket client, Rust, GPUI, Git, open source"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Pustman", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "description": "Free, open-source Postman alternative: a native, GPU-rendered API client in Rust. Share collections with your team through Git, no per-seat licence. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE; Postman and OpenAPI import.", "url": "https://mhosseinab.github.io/pustman/", "downloadUrl": "https://github.com/mhosseinab/pustman/releases", "codeRepository": "https://github.com/mhosseinab/pustman", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/pustman/og.png", "screenshot": "https://mhosseinab.github.io/pustman/screenshots/request-editor.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "keywords": "API client, Postman alternative, REST client, GraphQL client, gRPC client, WebSocket client, Rust, GPUI, Git, open source"}</script>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
   :root { --bg:#0e1116; --panel:#151a21; --border:#262d38; --text:#e6e9ef; --muted:#9aa3b2; --accent:#f08a4b; }
@@ -98,7 +98,7 @@
     </p>
     <figure class="hero"><img src="screenshots/request-editor.png" width="1280" height="800" alt="Pustman request editor with a 200 OK JSON response"></figure>
     <ul class="pills">
-      <li>GPU-rendered (Vulkan · Metal · DX12)</li><li>Rust + GPUI, no Electron</li><li>Linux · macOS · Windows</li><li>HTTP · GraphQL · SSE · WebSocket · Socket.IO</li><li>Postman, OpenAPI &amp; Swagger import</li><li>Free team sharing via Git</li><li>OS keychain secrets</li><li>Dark &amp; light themes</li>
+      <li>GPU-rendered (Vulkan · Metal · DX12)</li><li>Rust + GPUI, no Electron</li><li>Linux · macOS · Windows</li><li>HTTP · GraphQL · gRPC · WebSocket · Socket.IO · SSE</li><li>Postman, OpenAPI &amp; Swagger import</li><li>Free team sharing via Git</li><li>OS keychain secrets</li><li>Dark &amp; light themes</li>
     </ul>
   </header>
 
@@ -183,9 +183,9 @@
     <div class="copy">
       <span class="tag">GraphQL</span>
       <h2>GraphQL as a first-class request type</h2>
-      <p>Write the query and its variables side by side. Pustman fetches the schema by introspection and uses it for completion, hover docs and validation. When a document has several operations, pick the one to run; GraphQL errors are shown next to the data.</p>
+      <p>Browse the schema in a built-in explorer and click fields to build the query, or type it with schema-aware completion, hover docs and validation. Pustman fetches the schema by introspection and remembers it per URL. When a document has several operations, pick the one to run; GraphQL errors are shown next to the data.</p>
     </div>
-    <figure><img src="screenshots/graphql.png" width="1280" height="800" loading="lazy" alt="GraphQL editor with query and variables"></figure>
+    <figure><img src="screenshots/graphql.png" width="1280" height="800" loading="lazy" alt="GraphQL editor with the schema explorer open on Product beside the query"></figure>
   </section>
 
   <section class="feature">
@@ -239,11 +239,15 @@
 
   <section class="feature">
     <div class="copy">
-      <span class="tag soon">Coming next</span>
-      <h2>gRPC</h2>
-      <p>Unary and streaming calls from .proto files, descriptor sets or server reflection, with messages written as JSON. The engine is in; the editor is next.</p>
+      <span class="tag">gRPC</span>
+      <h2>gRPC with a real method picker</h2>
+      <p>Load the schema by server reflection or from .proto files, then search every service and method. Each one shows its kind (unary, server stream, client stream, bidi) and input → output types. Picking a method fills in an example message, and a Definition panel shows the message fields.</p>
+      <ul><li>Unary and streaming calls, messages written as JSON</li><li>Metadata, auth and TLS like any other request</li></ul>
     </div>
-    <div></div>
+    <div>
+      <figure><img src="screenshots/grpc.png" width="1280" height="800" loading="lazy" alt="gRPC editor invoking orders.v1.OrderService/ListOrders"></figure>
+      <figure style="margin-top:16px"><img style="box-shadow:none" src="screenshots/grpc-method-picker.png" width="1735" height="465" loading="lazy" alt="gRPC method picker filtered by order, next to the message Definition panel"></figure>
+    </div>
   </section>
 
 
@@ -261,7 +265,7 @@
   </div>
 </div>
 <footer>
-  <div class="wrap">Pustman is free software under the GPL-3.0. Screenshots are from the Pustman design reference. · <a href="https://github.com/mhosseinab/pustman">github.com/mhosseinab/pustman</a></div>
+  <div class="wrap">Pustman is free software under the GPL-3.0. · <a href="https://github.com/mhosseinab/pustman">github.com/mhosseinab/pustman</a></div>
 </footer>
 <script>
 // Point the links at the newest release (betas included); the static links above are the fallback.
