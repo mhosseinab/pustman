@@ -67,6 +67,10 @@
   .spare a { color:#1a0f08; text-decoration:underline; }
   .spare a.go { font-weight:700; margin-left:8px; }
   .tokens .small { font-size:14px; }
+  .team .cols.six { grid-template-columns:repeat(3,1fr); }
+  .team.share { padding:40px 0; }
+  .team.share > p { margin-bottom:0; }
+  @media (max-width:860px) { .team .cols.six { grid-template-columns:1fr; } }
   footer { border-top:1px solid var(--border); padding:32px 0 56px; color:var(--muted); font-size:14px; text-align:center; }
   @media (max-width:860px) {
     h1 { font-size:36px; }
@@ -102,15 +106,22 @@
     </ul>
   </header>
 
-  <section class="team">
-    <h2>Team collaboration that costs $0 per seat</h2>
-    <p>Most API clients charge per user per month for sharing collections in a team workspace. In Pustman, sharing a collection is just pushing a Git repository. Any Git host works, including GitHub, GitLab, Bitbucket or your own server, and so do the access controls, code review and history you already have.</p>
-    <div class="cols">
-      <div><h3>Add a teammate</h3><p>Give them access to the repository. That's the whole onboarding.</p></div>
-      <div><h3>Review API changes</h3><p>Request changes go through pull requests like any other code, with readable diffs of deterministic JSON.</p></div>
-      <div><h3>Keep secrets out</h3><p>Secret values stay in each person's OS keychain. They never land in the repository, so sharing is safe by default.</p></div>
-      <div><h3>Own your data</h3><p>No vendor cloud and no lock-in. Your collections live next to the code they test, versioned with it.</p></div>
+  <section class="team protocols">
+    <h2>Every protocol your APIs speak</h2>
+    <p>One app, one workspace, one set of variables and secrets across all of them.</p>
+    <div class="cols six">
+      <div><h3>HTTP / REST</h3><p>Params, headers, every body mode, auth helpers from Bearer to OAuth 2.0 and AWS SigV4, cookies and a timing timeline.</p></div>
+      <div><h3>GraphQL</h3><p>A schema explorer that builds queries by clicking, with completion, hover docs and validation.</p></div>
+      <div><h3>gRPC</h3><p>Server reflection or .proto files, a searchable method picker, and unary and streaming calls.</p></div>
+      <div><h3>WebSocket</h3><p>Live message log with search and filters, a JSON composer, saved messages.</p></div>
+      <div><h3>Socket.IO</h3><p>Emits with acknowledgements, event listeners, the same live log.</p></div>
+      <div><h3>Server-Sent Events</h3><p>Events stream into the response as they arrive.</p></div>
     </div>
+  </section>
+
+  <section class="team share">
+    <h2>$0 per seat. Share through Git.</h2>
+    <p>Collections are plain files in a Git repo. Add a teammate by giving them repo access, review changes in pull requests, and keep secrets in each person's OS keychain. No accounts, no vendor cloud.</p>
   </section>
 
   <section class="team gpu">
