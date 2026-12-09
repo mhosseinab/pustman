@@ -146,6 +146,21 @@ Linux and Windows shown; on macOS use <kbd>Cmd</kbd> in place of <kbd>Ctrl</kbd>
 | Toggle Console | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd> |
 | Git panel | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>G</kbd> |
 
+## Workspace files
+
+A workspace is a folder of JSON files you can keep in Git. Two things are worth knowing when
+other tools share that folder or something goes wrong mid-save:
+
+- Pustman reads every file under `collections/` named `collection.json` or `folder.json`, or
+  ending in `.request.json`, `.graphql.json`, `.websocket.json`, `.socketio.json` or
+  `.grpc.json`, and every file under `environments/` ending in `.environment.json`, as one of
+  its items. Another tool's file with such a name (a `schema.graphql.json` next to your
+  requests, say) is shown in the Collections tree as a problem file. Keep such files outside
+  those two folders.
+- Changing a request's type changes its file suffix: Pustman writes the new file, then removes
+  the old one. If it is stopped in between, two files carry the same request id. The tree
+  flags the second one as a duplicate and changes neither; delete the one you do not want.
+
 ## Build from source
 
 ```bash

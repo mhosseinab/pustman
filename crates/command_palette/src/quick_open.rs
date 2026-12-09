@@ -73,6 +73,10 @@ const UNSAVED_DETAIL: &str = "Open tab · unsaved";
 /// The secondary text of an open tab whose request the workspace holds.
 const OPEN_TAB_DETAIL: &str = "Open tab";
 
+/// The detail of a request no collection's `order` chain reaches — the tree draws it as
+/// an orphan, so its path is cut short (or empty) and the row says why.
+const NOT_IN_A_COLLECTION_DETAIL: &str = "Not in a collection";
+
 /// What confirming a request the workspace no longer holds shows: the row was listed
 /// from a snapshot that has since been replaced. `pub(crate)`: the tests pin it.
 pub(crate) fn gone_message(display: &str) -> String {
@@ -98,7 +102,8 @@ pub struct QuickOpenEntry {
     /// one — what the row shows first and what the query matches.
     pub display: String,
     /// The muted text after the title: "Open tab", or "Open tab · unsaved · <URL>";
-    /// empty for a saved request with no tab. The query matches it too.
+    /// "Not in a collection" (after "Open tab · " for an open one) for a saved request no
+    /// collection reaches; empty for any other saved request with no tab.
     pub detail: String,
     /// The method badge text: the HTTP verb, or the `type` tag of a kind this build does
     /// not model.
@@ -337,19 +342,24 @@ fn request_entries(snapshot: &WorkspaceSnapshot) -> Vec<QuickOpenEntry> {
             _ => None,
         })
         .map(|(id, name, request)| {
-            let mut display = container_path(id, &parents, snapshot);
+            let (mut display, in_a_collection) = container_path(id, &parents, snapshot);
             if !display.is_empty() {
                 display.push_str(" / ");
             }
             display.push_str(&name);
             let method = method_badge(request);
             let key = display.to_lowercase();
+            let detail = if in_a_collection {
+                String::new()
+            } else {
+                NOT_IN_A_COLLECTION_DETAIL.to_owned()
+            };
             QuickOpenEntry {
                 target: QuickOpenTarget::Request(id),
                 haystack: display.clone(),
                 display,
                 method,
-                detail: String::new(),
+                detail,
                 key,
             }
         })
@@ -363,17 +373,21 @@ fn request_entries(snapshot: &WorkspaceSnapshot) -> Vec<QuickOpenEntry> {
     entries
 }
 
-/// The names of `id`'s container chain, outermost first ("Collection / Folder"). A
-/// request no container's `order` claims is a root of its own (the merge artifact the
-/// tree draws as an orphan), so its path is empty and its name stands alone.
+/// The names of `id`'s container chain, outermost first ("Collection / Folder"), and
+/// whether that chain reaches a collection. A request no container's `order` claims is a
+/// root of its own (the merge artifact the tree draws as an orphan), so its path is
+/// empty and its name stands alone; a chain that ends at a folder nothing claims, or in
+/// a cycle, is cut short there. Either way the second value is `false`, so the row can
+/// say the request is not in a collection instead of passing for a shorter path.
 fn container_path(
     id: ItemId,
     parents: &BTreeMap<ItemId, ItemId>,
     snapshot: &WorkspaceSnapshot,
-) -> String {
+) -> (String, bool) {
     let mut segments = Vec::new();
     let mut current = id;
     let mut walked = BTreeSet::new();
+    let mut in_a_collection = false;
     while let Some(parent) = parents.get(&current) {
         // A cycle with no entrance (a rename/rename merge artifact) must not spin.
         if !walked.insert(*parent) {
@@ -384,13 +398,18 @@ fn container_path(
             .get(parent)
             .map(|item| (&item.body, item.name()))
         {
-            Some((ItemBody::Collection(_) | ItemBody::Folder(_), name)) => segments.push(name),
+            Some((ItemBody::Collection(_), name)) => {
+                segments.push(name);
+                in_a_collection = true;
+                break;
+            }
+            Some((ItemBody::Folder(_), name)) => segments.push(name),
             _ => break,
         }
         current = *parent;
     }
     segments.reverse();
-    segments.join(" / ")
+    (segments.join(" / "), in_a_collection)
 }
 
 /// The child ids a container orders (REQ-WSP-01) — the same arrays
@@ -466,9 +485,14 @@ pub(crate) fn listing(
         let entry = match saved_index {
             Some(index) => {
                 let saved_entry = saved.remove(index);
+                let detail = if saved_entry.detail.is_empty() {
+                    OPEN_TAB_DETAIL.to_owned()
+                } else {
+                    format!("{OPEN_TAB_DETAIL} · {}", saved_entry.detail)
+                };
                 QuickOpenEntry {
                     target: QuickOpenTarget::Tab(tab.entity_id),
-                    detail: OPEN_TAB_DETAIL.to_owned(),
+                    detail,
                     ..saved_entry
                 }
             }
@@ -543,3 +567,7 @@ fn toggle_quick_open(_: &pustman_actions::quick_open::Toggle, cx: &mut App) {
 #[cfg(test)]
 #[path = "quick_open_open_tabs_tests.rs"]
 mod open_tabs_tests;
+
+#[cfg(test)]
+#[path = "quick_open_orphan_tests.rs"]
+mod orphan_tests;
