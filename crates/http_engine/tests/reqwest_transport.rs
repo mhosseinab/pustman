@@ -56,7 +56,7 @@ mod reqwest_transport {
     /// Nothing listening on the address maps to `Connect`, naming that address (§8.6).
     #[tokio::test]
     async fn connect_refused_maps_to_connect_error() -> Result<(), Box<dyn std::error::Error>> {
-        let port = port_with_no_listener();
+        let (_held_port, port) = port_with_no_listener();
         let transport = ReqwestTransport::new(tokio::runtime::Handle::current());
         let request = ResolvedRequest::new(
             api_model::Method::Get,
@@ -618,9 +618,15 @@ mod reqwest_transport {
         Ok(())
     }
 
-    /// A port nothing listens on: bind one to learn its number, then let it go again.
-    fn port_with_no_listener() -> u16 {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-        listener.local_addr().expect("the bound address").port()
+    /// A port nothing listens on: a socket bound to it that never listens. Held for the
+    /// test's lifetime, it keeps any other test or process from taking the port, while a
+    /// connect to it is still refused.
+    fn port_with_no_listener() -> (tokio::net::TcpSocket, u16) {
+        let socket = tokio::net::TcpSocket::new_v4().expect("a TCP socket");
+        socket
+            .bind("127.0.0.1:0".parse().expect("a loopback address"))
+            .expect("bind a loopback port");
+        let port = socket.local_addr().expect("the bound address").port();
+        (socket, port)
     }
 }
