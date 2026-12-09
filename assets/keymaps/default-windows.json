@@ -22,6 +22,8 @@
       "ctrl-shift-w": "window::CloseWindow",
       "ctrl-tab": "workspace::NextTab",
       "ctrl-shift-tab": "workspace::PreviousTab",
+      "tab": "window::FocusNext",
+      "shift-tab": "window::FocusPrevious",
       "ctrl-alt-c": "workspace::ToggleConsole",
       "ctrl-\\": "workspace::ToggleSidebar",
       "ctrl-shift-p": "palette::Toggle",

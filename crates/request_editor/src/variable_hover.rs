@@ -1178,19 +1178,9 @@ impl RequestEditor {
 }
 
 /// The scope kind the winning variable of `name` lives in — the keychain key names a
-/// secret by scope. [`ScopeStack::find`] does not return the scope, so this walks the
-/// same precedence rule it does: the narrowest scope holding an enabled `name` wins.
+/// secret by scope.
 pub fn scope_kind_of(scopes: &ScopeStack, name: &str) -> Option<ScopeKind> {
-    scopes
-        .scopes()
-        .iter()
-        .find(|scope| {
-            scope
-                .variables
-                .iter()
-                .any(|variable| variable.enabled && variable.key == name)
-        })
-        .map(|scope| scope.kind)
+    scopes.find(name).map(|binding| binding.kind)
 }
 
 /// The scope badge's letter (mockup section 7): E, G or C for the scopes a user edits.

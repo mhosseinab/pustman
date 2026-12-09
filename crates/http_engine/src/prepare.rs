@@ -22,7 +22,7 @@ use api_model::{
     VariableKind, effective_auth,
 };
 use secrets::{SecretKey, SecretStore};
-use variables::{Binding, DynamicValues, ScopeKind, ScopeStack, resolve, spans};
+use variables::{DynamicValues, ScopeKind, ScopeStack, resolve, spans};
 
 use crate::auth_pipeline;
 use crate::body;
@@ -408,20 +408,6 @@ fn names_in(template: &str, scopes: &ScopeStack) -> Vec<String> {
         .collect()
 }
 
-/// The scope kind the winning variable of `name` lives in — [`SecretKey`] names a keychain
-/// entry by scope — with the binding itself. The precedence rule is the one
-/// [`ScopeStack::find`] applies: the narrowest enabled variable with this name wins.
-fn bound_in<'a>(scopes: &'a ScopeStack, name: &str) -> Option<(ScopeKind, Binding<'a>)> {
-    let binding = scopes.find(name)?;
-    let scope = scopes.scopes().iter().find(|scope| {
-        scope
-            .variables
-            .iter()
-            .any(|variable| variable.enabled && variable.key == name)
-    })?;
-    Some((scope.kind, binding))
-}
-
 /// A [`ScopeStack`] that resolves against `scopes`' variables and reads values from the
 /// caller's local values plus `secrets_fetched` (REQ-VAR-SHARE-01: a local value wins).
 /// The clone is `ScopeStack`'s own, one copy shared with every other caller.
@@ -494,9 +480,10 @@ impl<'a> ReferencedSecrets<'a> {
             return;
         }
         let scopes = self.scopes;
-        let Some((kind, binding)) = bound_in(scopes, name) else {
+        let Some(binding) = scopes.find(name) else {
             return;
         };
+        let kind = binding.kind;
         let is_secret = binding.variable.kind == VariableKind::Secret;
         // A secret with a local value is never read: the caller's value wins
         // (REQ-VAR-SHARE-01) and every keychain read can prompt the user.
