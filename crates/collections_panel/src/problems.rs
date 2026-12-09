@@ -393,3 +393,7 @@ mod focus_tests;
 #[cfg(test)]
 #[path = "problems_alignment_tests.rs"]
 mod alignment_tests;
+
+#[cfg(test)]
+#[path = "problems_keyboard_tests.rs"]
+mod keyboard_tests;

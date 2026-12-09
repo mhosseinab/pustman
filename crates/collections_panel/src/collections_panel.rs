@@ -33,6 +33,10 @@ mod tree_orphan_children_tests;
 #[path = "tree_orphans_tests.rs"]
 mod tree_orphans_tests;
 
+#[cfg(test)]
+#[path = "tree_unclaimed_tests.rs"]
+mod tree_unclaimed_tests;
+
 // The CRUD write-integrity tests are wired here too, for the same reason:
 // outside `crud::`, so the `crud::` test filter keeps selecting only its own tests.
 #[cfg(test)]
@@ -62,6 +66,12 @@ mod external_lifecycle_tests;
 #[cfg(test)]
 #[path = "external_toast_rearm_tests.rs"]
 mod external_toast_rearm_tests;
+
+// The external feed's edit, delete, late-tree and folder-switch tests: outside
+// `external::` for the same reason as the lifecycle tests.
+#[cfg(test)]
+#[path = "external_feed_tests.rs"]
+mod external_feed_tests;
 
 // The hostile-import tests live beside `import.rs`'s own but outside the
 // `import::` module, so the `import::` filter keeps selecting only its own tests.

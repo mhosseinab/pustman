@@ -753,3 +753,15 @@ mod copy_tests;
 #[cfg(test)]
 #[path = "log_toolbar_copy_clear_tests.rs"]
 mod copy_clear_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_spill_tests.rs"]
+mod spill_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_chips_tests.rs"]
+mod chips_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_toast_tests.rs"]
+mod toast_tests;

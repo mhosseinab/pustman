@@ -1129,3 +1129,7 @@ pub(crate) fn target_host(url: &str, scopes: &ScopeStack) -> TargetHost {
 #[cfg(test)]
 #[path = "auth_forms_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "auth_forms_jwt_menu_tests.rs"]
+mod jwt_menu_tests;

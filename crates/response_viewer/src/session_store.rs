@@ -883,3 +883,7 @@ mod tests;
 #[cfg(test)]
 #[path = "session_store_budget_tests.rs"]
 mod session_store_budget_tests;
+
+#[cfg(test)]
+#[path = "session_store_boundary_tests.rs"]
+mod boundary_tests;

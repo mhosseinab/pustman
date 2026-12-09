@@ -619,3 +619,7 @@ mod partial_tests;
 #[cfg(test)]
 #[path = "sse_raw_view_fit_tests.rs"]
 mod fit_tests;
+
+#[cfg(test)]
+#[path = "sse_raw_view_follow_tests.rs"]
+mod follow_tests;

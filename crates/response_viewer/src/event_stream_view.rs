@@ -504,3 +504,7 @@ mod unshown_tests;
 #[cfg(test)]
 #[path = "event_stream_view_metrics_tests.rs"]
 mod metrics_tests;
+
+#[cfg(test)]
+#[path = "event_stream_view_lost_tests.rs"]
+mod lost_tests;

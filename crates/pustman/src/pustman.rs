@@ -34,6 +34,9 @@ pub enum StoreLocation {
     /// A store the caller opened and migrated itself: the test entry, so two
     /// simulated launches can share one database and prove that a relaunch restores.
     Shared(Arc<Mutex<LocalStore>>),
+    /// A store that never opens: the seam the startup fallback's unit test fails through.
+    #[cfg(test)]
+    Unopenable,
 }
 
 /// The app's local store, installed when its background open finishes and reachable from
@@ -878,6 +881,8 @@ fn open_and_migrate(location: StoreLocation) -> anyhow::Result<Arc<Mutex<LocalSt
         StoreLocation::InMemory => LocalStore::open_in_memory()?,
         // Already open and migrated by the caller that injected it.
         StoreLocation::Shared(shared) => return Ok(shared),
+        #[cfg(test)]
+        StoreLocation::Unopenable => anyhow::bail!("the test store refuses to open"),
     };
     store.migrate()?;
     // A session still open when the last run ended (crash, kill) never got its final
@@ -889,3 +894,7 @@ fn open_and_migrate(location: StoreLocation) -> anyhow::Result<Arc<Mutex<LocalSt
 #[cfg(test)]
 #[path = "settings_startup_tests.rs"]
 mod settings_startup_tests;
+
+#[cfg(test)]
+#[path = "store_startup_tests.rs"]
+mod store_startup_tests;
