@@ -281,7 +281,9 @@ impl Call {
         self.emit(SessionEvent::Connected {
             details: ConnectionDetails {
                 request_headers,
-                response_status: Some(200),
+                // gRPC has no handshake status: HTTP/2 always answers 200 and the call's
+                // outcome is its grpc-status, which the Ended row reports.
+                response_status: None,
                 response_headers: headers.clone(),
                 protocol: None,
             },
@@ -375,3 +377,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 #[path = "streaming_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "streaming_status_tests.rs"]
+mod status_tests;

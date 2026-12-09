@@ -1421,7 +1421,9 @@ impl GrpcEditor {
                 record(SessionEvent::Connected {
                     details: ConnectionDetails {
                         request_headers: Vec::new(),
-                        response_status: Some(200),
+                        // gRPC has no handshake status: HTTP/2 always answers 200 and the
+                        // call's outcome is its grpc-status, which the Ended row reports.
+                        response_status: None,
                         response_headers: response.headers.clone(),
                         protocol: Some(String::from(match self.transport() {
                             GrpcTransport::Http2 => "h2",
