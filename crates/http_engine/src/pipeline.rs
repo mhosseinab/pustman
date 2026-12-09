@@ -372,3 +372,7 @@ mod req_http_09_tests;
 #[cfg(test)]
 #[path = "pipeline_network_tests.rs"]
 mod network_tests;
+
+#[cfg(test)]
+#[path = "pipeline_body_mapping_tests.rs"]
+mod body_mapping_tests;
