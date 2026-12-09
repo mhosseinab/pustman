@@ -57,13 +57,13 @@ pub fn record_outcome_as(protocol: &str, outcome: &SendOutcome, cx: &mut App) {
             raw_response: render_response(&outcome.response, secrets),
         },
     );
-    if let Some(proxy) = configured_proxy_used(&outcome.request) {
+    if let Some(notice) = proxy_notice(&outcome.request, &outcome.response) {
         push_notice(
             cx,
             protocol,
             ConsoleLevel::Info,
             &outcome.request,
-            &format!("Sent through the proxy at {proxy}."),
+            &notice,
             secrets,
         );
     }
@@ -226,18 +226,49 @@ fn failed_request_text(request: &HttpRequest, secrets: &SecretValues) -> String 
     raw
 }
 
-/// The configured proxy a send went through, as `scheme://host:port` — never its
+/// The configured proxy a hop to `url` went through, as `scheme://host:port` — never its
 /// credentials, which live only in the keychain (REQ-HTTP-11). `None` when the send went
 /// direct (no proxy, the per-request bypass, a `NO_PROXY` or loopback host).
 ///
 /// `Decision:` only a manual proxy from the settings is named. The system proxy comes
 /// from the process environment, so naming it would make every entry depend on where the
 /// app (or a test) happens to run; the user did not choose it in Pustman's settings.
-fn configured_proxy_used(request: &ResolvedRequest) -> Option<String> {
+fn configured_proxy_used(request: &ResolvedRequest, url: &url::Url) -> Option<String> {
     match request.settings.network.proxy.mode {
-        ProxyMode::Manual { .. } => proxy::proxy_used(&request.settings, &request.url),
+        ProxyMode::Manual { .. } => proxy::proxy_used(&request.settings, url),
         ProxyMode::System | ProxyMode::None => None,
     }
+}
+
+/// The Console's notice of the proxy a send went through, decided per hop: a redirect
+/// into or out of a `NO_PROXY` host changes the route mid-chain, so the first hop alone
+/// cannot speak for the rest. `None` when every hop went direct.
+fn proxy_notice(request: &ResolvedRequest, response: &Response) -> Option<String> {
+    // The last hop is the one the final response came from: the request's own URL, or
+    // the `Location` the last redirect hop was followed to.
+    let last = response
+        .redirects
+        .last()
+        .and_then(|hop| hop.location.as_ref())
+        .unwrap_or(&request.url);
+    let routes: Vec<Option<String>> = response
+        .redirects
+        .iter()
+        .map(|hop| &hop.url)
+        .chain([last])
+        .map(|url| configured_proxy_used(request, url))
+        .collect();
+    let proxied = routes.iter().flatten().count();
+    let proxy = routes.iter().flatten().next()?;
+    Some(if proxied == routes.len() {
+        format!("Sent through the proxy at {proxy}.")
+    } else {
+        format!(
+            "Sent through the proxy at {proxy} for {proxied} of the {} requests of the \
+             redirect chain; the others went direct.",
+            routes.len()
+        )
+    })
 }
 
 /// What one [`Warning`] says to the user: [`Warning::user_message`], the one wording for
@@ -503,6 +534,10 @@ fn response_size(response: &Response) -> Option<u64> {
 #[cfg(test)]
 #[path = "feed_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "feed_proxy_hops_tests.rs"]
+mod proxy_hops_tests;
 
 #[cfg(test)]
 #[path = "feed_order_tests.rs"]

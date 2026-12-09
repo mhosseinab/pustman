@@ -209,8 +209,9 @@ impl CookieJar {
         name: &str,
         replacement: CookieEntry,
     ) -> Result<(), CookieError> {
+        let domain = &jar_domain(domain);
         let (cookie, url) = cookie_from_entry(&replacement)?;
-        if !self.store.contains_any(domain, path, name) {
+        if !self.store.contains(domain, path, name) {
             return Err(unknown_cookie(domain, path, name));
         }
         let moved =
@@ -226,8 +227,13 @@ impl CookieJar {
         Ok(())
     }
 
-    /// Removes the cookie the jar identifies by (domain, path, name) (REQ-HTTP-08).
+    /// Removes the cookie the jar identifies by (domain, path, name) (REQ-HTTP-08). An
+    /// expired cookie is not one [`CookieJar::list`] shows, so it is unknown here too.
     pub fn delete(&mut self, domain: &str, path: &str, name: &str) -> Result<(), CookieError> {
+        let domain = &jar_domain(domain);
+        if !self.store.contains(domain, path, name) {
+            return Err(unknown_cookie(domain, path, name));
+        }
         match self.store.remove(domain, path, name) {
             Some(_removed) => Ok(()),
             None => Err(unknown_cookie(domain, path, name)),
@@ -253,17 +259,21 @@ impl CookieJar {
     }
 
     /// Removes every cookie the jar holds for `domain`, and only those (REQ-HTTP-08).
-    /// Returns how many cookies were removed, for the dialog's confirmation.
+    /// Returns how many cookies were removed, for the dialog's confirmation: only the
+    /// unexpired ones count, the rows [`CookieJar::list`] showed. Expired cookies of the
+    /// domain go too, unannounced.
     pub fn clear_domain(&mut self, domain: &str) -> usize {
+        let domain = &jar_domain(domain);
         let keys: Vec<(String, String)> = self
             .store
             .iter_any()
-            .filter(|cookie| String::from(&cookie.domain) == domain)
+            .filter(|cookie| String::from(&cookie.domain) == *domain)
             .map(|cookie| (String::from(&cookie.path), cookie.name().to_owned()))
             .collect();
         let mut removed = 0;
         for (path, name) in keys {
-            if self.store.remove(domain, &path, &name).is_some() {
+            let shown = self.store.contains(domain, &path, &name);
+            if self.store.remove(domain, &path, &name).is_some() && shown {
                 removed += 1;
             }
         }
@@ -324,6 +334,12 @@ fn cookie_from_entry(entry: &CookieEntry) -> Result<(StoreCookie<'static>, Url),
         None => CookieExpiration::SessionEnd,
     };
     Ok((cookie, url))
+}
+
+/// A domain as the jar keys it: [`CookieJar::add`] scopes a cookie through a URL, whose
+/// host is trimmed and lowercase, so every lookup by domain is normalized the same way.
+fn jar_domain(domain: &str) -> String {
+    domain.trim().to_ascii_lowercase()
 }
 
 /// Where the store keys a cookie: `CookieStore` addresses cookies by (domain, path,
@@ -419,3 +435,7 @@ fn invalid_cookie(entry: &CookieEntry, reason: &str) -> CookieError {
         reason: reason.to_owned(),
     }
 }
+
+#[cfg(test)]
+#[path = "cookies_lookup_tests.rs"]
+mod lookup_tests;

@@ -71,22 +71,21 @@ pub fn check_body_files_confirmed(
 /// joined path and the root are canonicalized, and a resolved path outside the root is
 /// refused with [`TransportError::Io`]. Imported collections are untrusted data, so a
 /// relative reference must not read arbitrary local files via `..` or symlinks. An
-/// absolute reference is kept as is, because paths outside the workspace are stored
-/// absolute. If the joined path does not exist, the send fails with
-/// [`TransportError::FileNotFound`] naming that path.
+/// absolute reference is kept as is ([`resolve_absolute_file_ref`]), because paths
+/// outside the workspace are stored absolute. If the file does not exist, the send fails
+/// with [`TransportError::FileNotFound`] naming that path; an empty reference, or one
+/// that names a folder or anything else that is not a file, is refused up front.
 ///
 /// The filesystem calls are blocking: callers run this on a background task, never on
 /// the GPUI foreground thread.
 pub fn resolve_file_ref(workspace_root: &Path, reference: &str) -> Result<PathBuf, TransportError> {
+    if reference.trim().is_empty() {
+        return Err(TransportError::Io {
+            detail: "The body has no file selected.".to_string(),
+        });
+    }
     if Path::new(reference).is_absolute() {
-        let path = PathBuf::from(reference);
-        return if path.exists() {
-            Ok(path)
-        } else {
-            Err(TransportError::FileNotFound {
-                path: path.to_string_lossy().into_owned(),
-            })
-        };
+        return resolve_absolute_file_ref(Path::new(reference));
     }
 
     let path = workspace_root.join(reference);
@@ -108,7 +107,35 @@ pub fn resolve_file_ref(workspace_root: &Path, reference: &str) -> Result<PathBu
                 .to_string(),
         });
     }
+    require_file(&canonical_path, &path)?;
     Ok(path)
+}
+
+/// An absolute body file reference, checked the way [`resolve_file_ref`] checks one:
+/// it must name a file that exists. `metadata` rather than `Path::exists`, which reads
+/// a file it may not open as missing.
+fn resolve_absolute_file_ref(path: &Path) -> Result<PathBuf, TransportError> {
+    require_file(path, path)?;
+    Ok(path.to_path_buf())
+}
+
+/// `path` names a regular file (symlinks followed); `shown` is what a missing file's
+/// error names.
+fn require_file(path: &Path, shown: &Path) -> Result<(), TransportError> {
+    match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(()),
+        Ok(_) => Err(TransportError::Io {
+            detail: "The body file reference names a folder or another non-file; \
+                     pick a file."
+                .to_string(),
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(TransportError::FileNotFound {
+                path: shown.to_string_lossy().into_owned(),
+            })
+        }
+        Err(error) => Err(io_detail("the body file", &error)),
+    }
 }
 
 /// `detail` is path-free and reference-free: [`TransportError`]'s `Debug` prints it
@@ -131,3 +158,7 @@ mod confirm_tests;
 #[cfg(test)]
 #[path = "file_ref_outside_root_tests.rs"]
 mod outside_root_tests;
+
+#[cfg(test)]
+#[path = "file_ref_target_tests.rs"]
+mod target_tests;

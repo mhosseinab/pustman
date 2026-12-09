@@ -5,7 +5,7 @@
 //! need verbatim.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use api_model::{Auth, Body, DigestAlgorithm, DigestAuth, HttpRequest, ItemId, Method};
 use futures::FutureExt;
@@ -15,6 +15,7 @@ use variables::{ScopeKind, ScopeStack};
 
 use crate::client::SendInput;
 use crate::error::TransportError;
+use crate::lock;
 use crate::request::{Header, ResolvedRequest};
 use crate::response::{Response, ResponseBody};
 use crate::transport::Transport;
@@ -33,13 +34,6 @@ pub(crate) const RFC_MD5_CHALLENGE: &str = r#"Digest realm="http-auth@example.or
 
 /// The fake password the send tests use.
 pub(crate) const PASSWORD: &str = "password-REDACTED-digest-0042";
-
-/// The state lock. A poisoned lock still holds usable state for a test.
-fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
-    state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
 
 /// What [`ScriptedTransport`] records.
 #[derive(Default)]
