@@ -8,7 +8,7 @@
 //! the same split `ui::init` draws for its `TabBar` and menus.
 
 use api_model::ItemId;
-use gpui::{ScrollStrategy, UniformListScrollHandle};
+use gpui::{Focusable, ScrollStrategy, UniformListScrollHandle};
 use request_editor::open_item::{open_item, show_open_error};
 use ui::prelude::*;
 use workspace_store::ItemBody;
@@ -210,6 +210,13 @@ impl CollectionsTree {
     /// container instead — the one confirmation a tree row can make (`Decision:`). A
     /// problem row confirms nothing: its error is already on the row.
     pub(crate) fn activate(&mut self, _: &Activate, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_handle(cx).is_focused(window) {
+            // A focused control inside the tree (a problem badge, a toolbar button) owns
+            // Enter: letting the keystroke through is what turns it into that control's
+            // click. Consuming it here left Enter dead on those controls.
+            cx.propagate();
+            return;
+        }
         let Some(index) = self.navigation.selected_index(self.rows()) else {
             return;
         };

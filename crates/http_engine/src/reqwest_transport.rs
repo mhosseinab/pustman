@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use api_model::HttpVersion;
@@ -34,6 +34,7 @@ use crate::cookie_transport;
 use crate::cookies::CookieJar;
 use crate::error::TransportError;
 use crate::event_stream::{self, EventStream};
+use crate::lock;
 use crate::proxy::{self, ClientProxy, ProxyCredentials, Route};
 use crate::request::{
     self, Header, MultipartField, MultipartValue, RequestBody, ResolvedRequest, SendSettings,
@@ -216,6 +217,8 @@ impl HopClients {
             proxy,
             tls: self.tls.for_hop(settings, url).await?,
         };
+        lock(&self.clients)
+            .retain(|existing, _| existing.tls.identity_configured(&settings.network));
         Ok((client_for(&self.clients, key)?, route))
     }
 
@@ -1199,15 +1202,6 @@ impl<T> Drop for AbortOnDrop<T> {
     fn drop(&mut self) {
         self.task.abort();
     }
-}
-
-/// The lock of the client cache. A poisoned lock still holds usable state.
-fn lock(
-    clients: &Mutex<HashMap<ClientKey, reqwest::Client>>,
-) -> MutexGuard<'_, HashMap<ClientKey, reqwest::Client>> {
-    clients
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(test)]

@@ -655,3 +655,7 @@ mod tests;
 #[cfg(test)]
 #[path = "graphql_schema_bar_hover_edit_tests.rs"]
 mod hover_edit_tests;
+
+#[cfg(test)]
+#[path = "graphql_schema_bar_cache_key_tests.rs"]
+mod cache_key_tests;

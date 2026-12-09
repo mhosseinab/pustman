@@ -24,6 +24,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use api_model::{
     Auth, Body, Collection, Folder, GraphQlRequest, HttpRequest, ItemId, Method, Request,
@@ -180,6 +181,47 @@ pub(crate) struct Crud {
     /// finishes: two writes racing on one parent's `order` lose a child from it.
     pending_write: Option<Task<()>>,
     queued_writes: VecDeque<QueuedWrite>,
+    /// What the background side of the write slot is doing, shared with it so the
+    /// writes still queued when the tree goes away run after the one in flight
+    /// ([`Self::hand_off_queue`]).
+    line: Arc<Mutex<WriteLine>>,
+}
+
+/// One background write's work.
+type Work = Box<dyn FnOnce() -> WriteReport + Send + 'static>;
+
+/// The background side of a tree's write slot: whether a write is running there, and
+/// the writes a released tree handed over to run after it, in order.
+#[derive(Default)]
+struct WriteLine {
+    running: bool,
+    orphaned: VecDeque<Work>,
+}
+
+/// Lock the write line. A panic inside a write cannot leave the line itself half
+/// changed, so a poisoned lock is still usable.
+fn lock_line(line: &Mutex<WriteLine>) -> MutexGuard<'_, WriteLine> {
+    line.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Run the writes a released tree handed over, oldest first, then mark the line idle.
+/// Their window is gone, so a failure can only be logged.
+fn drain_orphaned(line: &Mutex<WriteLine>) {
+    loop {
+        let next = {
+            let mut guard = lock_line(line);
+            match guard.orphaned.pop_front() {
+                Some(work) => work,
+                None => {
+                    guard.running = false;
+                    return;
+                }
+            }
+        };
+        if let Some(failure) = next().failure {
+            log::error!("{failure}");
+        }
+    }
 }
 
 /// The one row being renamed inline, with the field doing it and its subscriptions.
@@ -207,7 +249,7 @@ struct QueuedWrite {
     /// Who hears how a request tab's save ended ([`CollectionsTree::queue_save`]).
     save_landed: Option<SaveLanded>,
     /// The write itself, run on a background task.
-    work: Box<dyn FnOnce() -> WriteReport + Send + 'static>,
+    work: Work,
 }
 
 impl Crud {
@@ -220,6 +262,28 @@ impl Crud {
             renaming: None,
             pending_write: None,
             queued_writes: VecDeque::new(),
+            line: Arc::default(),
+        }
+    }
+
+    /// The tree is going away with its window: the writes still waiting their turn
+    /// were asked for all the same, so they run after the one in flight instead of
+    /// being dropped with the queue. Their toasts have no window left to show in; a
+    /// failure is logged.
+    pub(crate) fn hand_off_queue(&mut self, cx: &mut App) {
+        if self.queued_writes.is_empty() {
+            return;
+        }
+        let works = self.queued_writes.drain(..).map(|queued| queued.work);
+        let start = {
+            let mut line = lock_line(&self.line);
+            line.orphaned.extend(works);
+            !std::mem::replace(&mut line.running, true)
+        };
+        if start {
+            let line = self.line.clone();
+            cx.background_spawn(async move { drain_orphaned(&line) })
+                .detach();
         }
     }
 
@@ -1134,48 +1198,85 @@ impl CollectionsTree {
         if self.crud.pending_write.is_some() {
             return;
         }
-        let Some(next) = self.crud.queued_writes.pop_front() else {
+        let Some(QueuedWrite {
+            expand,
+            select,
+            workspace,
+            window,
+            landed,
+            save_landed,
+            work,
+        }) = self.crud.queued_writes.pop_front()
+        else {
             return;
         };
+        let line = self.crud.line.clone();
+        lock_line(&line).running = true;
+        // The write runs detached: once started it lands even if the tree goes away
+        // mid-write, and whatever the tree handed over meanwhile runs right after it.
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        cx.background_spawn(async move {
+            let report = work();
+            drain_orphaned(&line);
+            if sender.send(report).is_err() {
+                // Handled: the tree went away while the write ran; the write landed.
+            }
+        })
+        .detach();
         self.crud.pending_write = Some(cx.spawn(async move |this, cx| {
-            let report = cx.background_spawn(async move { (next.work)() }).await;
+            let Ok(report) = receiver.await else {
+                // The write's task ended without a report (it panicked): there is
+                // nothing to apply, but the verbs queued behind it still go.
+                log::error!("a collections write ended without reporting back");
+                if this
+                    .update(cx, |tree, cx| {
+                        tree.crud.pending_write = None;
+                        tree.start_next_write(cx);
+                    })
+                    .is_err()
+                {
+                    // Handled: the panel went away with its window; its queue was
+                    // handed off on release.
+                }
+                return;
+            };
             let created = report.created;
             let saved = report.saved;
             let failure = report
                 .failure
                 .or_else(|| report.refreshed.as_ref().err().cloned());
-            let landed = this.update(cx, |tree, cx| {
+            let applied = this.update(cx, |tree, cx| {
                 if let Ok(snapshot) = report.refreshed {
                     tree.set_snapshot(snapshot, cx);
-                    if let Some(container) = next.expand {
+                    if let Some(container) = expand {
                         // The new row is in there: open the container so it is drawn.
                         tree.set_expanded(container, true, cx);
                     }
-                    if let Some(created) = next.select {
+                    if let Some(created) = select {
                         tree.select_item(created, cx);
                     }
                 }
             });
-            if landed.is_err() {
+            if applied.is_err() {
                 // Handled: the panel went away with its window before the write landed;
                 // the workspace below still hears about a failure.
             }
-            if let Some(told) = next.landed {
+            if let Some(told) = landed {
                 cx.update(|cx| told(created, cx));
             }
-            if let (Some(told), Some(outcome)) = (next.save_landed, saved) {
+            if let (Some(told), Some(outcome)) = (save_landed, saved) {
                 cx.update(|cx| told(outcome, cx));
             }
             if let Some(message) = failure {
                 let mut shown = false;
-                if let Some(workspace) = &next.workspace {
+                if let Some(workspace) = &workspace {
                     shown = workspace
                         .update(cx, |workspace, cx| {
                             workspace.show_toast(message.clone(), Severity::Error, None, cx);
                         })
                         .is_ok();
                 }
-                if !shown && let Some(window) = next.window {
+                if !shown && let Some(window) = window {
                     shown = cx.update(|cx| {
                         window
                             .update(cx, |root, _window, cx| {
@@ -1209,7 +1310,8 @@ impl CollectionsTree {
                 })
                 .is_err()
             {
-                // Handled: the panel went away with its window; its queue goes too.
+                // Handled: the panel went away with its window; its queue was handed
+                // off on release.
             }
         }));
     }
@@ -1458,22 +1560,11 @@ fn duplicate_work(root: &Path, source_id: ItemId, label: &str) -> Option<String>
         Err(error) => {
             // A duplicate that cannot finish leaves nothing behind: the files this copy
             // wrote go again, and the toast names the path and the reason.
-            let mut cleanup_failure = None;
-            for written in &written {
-                if let Err(cleanup) = remove_written_file(root, written) {
-                    cleanup_failure = Some(cleanup);
-                }
-            }
-            let mut message = format!(
+            let message = format!(
                 "Could not duplicate “{name}” ({}): {error}",
                 source_path.display()
             );
-            if let Some(cleanup) = cleanup_failure {
-                message.push_str(&format!(
-                    " — and the partial copy could not be removed: {cleanup}"
-                ));
-            }
-            return Some(message);
+            return Some(with_rollback(message, root, &written));
         }
     };
     // The parent as the disk holds it now — the same fresh read the copy came from.
@@ -1488,10 +1579,74 @@ fn duplicate_work(root: &Path, source_id: ItemId, label: &str) -> Option<String>
     insert_after(&mut parent.body, source_id_in_file, copy_id);
     match workspace_store::save_item(root, &parent) {
         Ok(_) => None,
-        Err(error) => Some(format!(
-            "Could not add “{copy_name}” beside “{name}” ({}): {error}",
-            source_path.display()
+        // No `order` names the copy, so it would be a stray item: it goes again too.
+        Err(error) => Some(with_rollback(
+            format!(
+                "Could not add “{copy_name}” beside “{name}” ({}): {error}",
+                source_path.display()
+            ),
+            root,
+            &written,
         )),
+    }
+}
+
+/// Take back everything a failed duplicate wrote — its files, then the `<slug>`
+/// directories its copied containers made, deepest first — and return `message`, with
+/// what could not be removed appended.
+pub(crate) fn with_rollback(mut message: String, root: &Path, written: &[PathBuf]) -> String {
+    let mut cleanup_failure = None;
+    for file in written.iter().rev() {
+        if let Err(cleanup) = remove_written_file(root, file) {
+            cleanup_failure = Some(cleanup);
+        }
+    }
+    // `written` lists a parent before its children, so walking it backwards empties a
+    // nested slug directory before the one around it.
+    for file in written.iter().rev() {
+        if !is_container_file(file) {
+            continue;
+        }
+        if let Some(slug_dir) = file.parent()
+            && let Err(cleanup) = remove_empty_dir(root, slug_dir)
+        {
+            cleanup_failure = Some(cleanup);
+        }
+    }
+    if let Some(cleanup) = cleanup_failure {
+        message.push_str(&format!(
+            " — and the partial copy could not be removed: {cleanup}"
+        ));
+    }
+    message
+}
+
+/// Whether `relative` is a collection's or folder's own file, whose directory is the
+/// container's `<slug>` directory (REQ-WSP-01).
+fn is_container_file(relative: &Path) -> bool {
+    relative
+        .file_name()
+        .is_some_and(|name| name == "collection.json" || name == "folder.json")
+}
+
+/// Remove the directory a failed copy made, if it is empty: a directory that holds
+/// anything else now is not the copy's to take, and stays.
+fn remove_empty_dir(root: &Path, relative: &Path) -> Result<(), String> {
+    if relative.as_os_str().is_empty() {
+        return Ok(());
+    }
+    confined_to_root(root, relative).map_err(|error| format!("{}: {error}", relative.display()))?;
+    match std::fs::remove_dir(root.join(relative)) {
+        Ok(()) => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+            ) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(format!("{}: {error}", relative.display())),
     }
 }
 
@@ -1593,13 +1748,80 @@ fn delete_work(root: &Path, id: ItemId, label: &str) -> Option<String> {
             ));
         }
     }
-    match remove_item_files(root, &item) {
-        Ok(()) => None,
-        Err(error) => Some(format!(
+    if let Err(error) = remove_item_files(root, &item) {
+        return Some(format!(
             "Could not delete “{name}” ({}): {error}",
             path.display()
-        )),
+        ));
     }
+    // A container's slug directory took every child filed inside it. A child its `order`
+    // lists but whose file lives elsewhere (a hand edit, a merge) goes too, or it would
+    // stay behind as an orphan nothing claims.
+    let mut failures = Vec::new();
+    for stray in stray_descendants(&fresh.items, &item) {
+        if let Err(error) = remove_item_files(root, &stray) {
+            failures.push(format!(
+                "{} ({error})",
+                stray.path.clone().unwrap_or_default().display()
+            ));
+        }
+    }
+    if failures.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "Deleted “{name}”, but could not remove {}",
+            failures.join(", ")
+        ))
+    }
+}
+
+/// The items `container`'s `order` chain reaches whose files sit outside its `<slug>`
+/// directory — what removing that directory leaves behind. An item some container
+/// outside the subtree also claims stays: it still has a home. A collection is never
+/// one: it is a root of its own, whatever an `order` says.
+fn stray_descendants(items: &BTreeMap<ItemId, Item>, container: &Item) -> Vec<Item> {
+    let Some(id) = container.id() else {
+        return Vec::new();
+    };
+    let Some(slug_dir) = container.path.as_deref().and_then(Path::parent) else {
+        return Vec::new();
+    };
+    let mut subtree = std::collections::BTreeSet::from([id]);
+    let mut frontier = vec![id];
+    while let Some(next) = frontier.pop() {
+        let Some(children) = items
+            .get(&next)
+            .and_then(|item| container_order(&item.body))
+        else {
+            continue;
+        };
+        for child in children {
+            let is_collection = items
+                .get(child)
+                .is_some_and(|item| matches!(item.body, ItemBody::Collection(_)));
+            if !is_collection && subtree.insert(*child) {
+                frontier.push(*child);
+            }
+        }
+    }
+    let claimed_outside = |child: &ItemId| {
+        items.iter().any(|(owner, item)| {
+            !subtree.contains(owner)
+                && container_order(&item.body).is_some_and(|order| order.contains(child))
+        })
+    };
+    subtree
+        .iter()
+        .filter(|child| **child != id && !claimed_outside(child))
+        .filter_map(|child| items.get(child))
+        .filter(|item| {
+            item.path
+                .as_deref()
+                .is_some_and(|path| !path.starts_with(slug_dir))
+        })
+        .cloned()
+        .collect()
 }
 
 /// The item `id` as the disk holds it now: every write applies to this,

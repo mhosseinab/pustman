@@ -1887,3 +1887,11 @@ mod polish_tests;
 #[cfg(test)]
 #[path = "session_log_page_keys_tests.rs"]
 mod page_keys_tests;
+
+#[cfg(test)]
+#[path = "session_log_retry_tests.rs"]
+mod retry_tests;
+
+#[cfg(test)]
+#[path = "session_log_clear_time_tests.rs"]
+mod clear_time_tests;

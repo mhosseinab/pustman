@@ -858,3 +858,7 @@ mod board_tests;
 #[cfg(test)]
 #[path = "network_secrets_confirm_tests.rs"]
 mod confirm_tests;
+
+#[cfg(test)]
+#[path = "network_secrets_outcome_tests.rs"]
+mod outcome_tests;

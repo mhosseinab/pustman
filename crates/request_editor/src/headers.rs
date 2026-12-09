@@ -83,6 +83,12 @@ const COMMON_HEADER_NAMES: &[&str] = &[
     "X-Request-Id",
 ];
 
+/// The keystroke hint the suggestion list closes with.
+const SUGGESTION_HINT: &str = "Up/Down choose - Enter accepts - Escape dismisses";
+
+/// Test hook for the keystroke hint under the suggestion list.
+const SUGGESTION_HINT_SELECTOR: &str = "header-suggestion-hint";
+
 /// How many suggestions the list shows at once.
 const SUGGESTION_LIMIT: usize = 6;
 
@@ -518,11 +524,13 @@ impl Headers {
                 .bg(cx.theme().colors().elevated_surface_background)
                 .children(rows)
                 .child(
-                    Label::new(SharedString::new_static(
-                        "Up/Down choose - Enter accepts - Escape dismisses",
-                    ))
-                    .size(LabelSize::XSmall)
-                    .color(Self::suggestion_hint_color()),
+                    div()
+                        .debug_selector(|| String::from(SUGGESTION_HINT_SELECTOR))
+                        .child(
+                            Label::new(SharedString::new_static(SUGGESTION_HINT))
+                                .size(LabelSize::XSmall)
+                                .color(Self::suggestion_hint_color()),
+                        ),
                 ),
         )
     }
@@ -774,3 +782,7 @@ mod scroll_tests;
 #[cfg(test)]
 #[path = "headers_preview_signing_tests.rs"]
 mod preview_signing_tests;
+
+#[cfg(test)]
+#[path = "headers_value_keys_tests.rs"]
+mod value_keys_tests;

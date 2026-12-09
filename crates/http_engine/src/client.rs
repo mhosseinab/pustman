@@ -112,6 +112,13 @@ impl fmt::Debug for SendIdentity {
 }
 
 /// What happened to a send [`HttpClient`] was driving, and which send it was.
+///
+/// Its `PartialEq` is deliberately not transitive, so it is not `Eq`: the name-less
+/// [`SendEvent::Cancelled`] token equals every cancellation, while two events naming
+/// different sends are unequal. Compare against the token to ask what happened; read
+/// [`SendEvent::send`] to ask which send. Two concurrent [`HttpClient::send`]s with the
+/// same method and scheme name themselves identically — their URLs are resolved text
+/// and are never kept — so the Console cannot tell their cancellations apart.
 #[derive(Clone, Debug)]
 pub struct SendEvent {
     /// The send this is about. `None` only in [`SendEvent::Cancelled`], which names no
@@ -1003,3 +1010,7 @@ mod workspace_key_tests;
 #[cfg(test)]
 #[path = "digest_refusal_order_tests.rs"]
 mod digest_refusal_order_tests;
+
+#[cfg(test)]
+#[path = "digest_graphql_stale_tests.rs"]
+mod digest_graphql_stale_tests;

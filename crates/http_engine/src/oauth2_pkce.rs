@@ -754,9 +754,7 @@ struct Callback {
 
 impl Callback {
     fn outcome(&self) -> MutexGuard<'_, Option<(usize, Result<CallbackParams, AuthorizeError>)>> {
-        self.outcome
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::lock(&self.outcome)
     }
 }
 

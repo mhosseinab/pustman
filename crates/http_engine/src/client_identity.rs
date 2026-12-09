@@ -14,8 +14,13 @@
 //!   a line of the file.
 //! - Key material never reaches `Debug`: [`LoadedIdentity`] and [`ExtraRoots`] print their
 //!   file only. A cached client is keyed by a SHA-256 fingerprint of what it was built
-//!   with, so a replaced certificate, passphrase or bundle builds a new client and the
-//!   old one is evicted ([`ClientTls::supersedes`]).
+//!   with, so a replaced certificate or bundle builds a new client and the old one is
+//!   evicted ([`ClientTls::supersedes`]); a rotated passphrase over the same key needs
+//!   no new client. A certificate removed from the settings, or re-pointed at other
+//!   files, evicts every client still holding its key ([`ClientTls::identity_configured`]).
+//! - Verification off does not stop the configured client certificate: a server that
+//!   asks for one gets it, since the host's pattern chose it and a test server with a
+//!   self-signed certificate is exactly where both settings meet.
 //! - Scope: this covers sends through [`crate::ReqwestTransport`]. The WebSocket and
 //!   gRPC clients take the same settings in their own steps; all three share the one
 //!   aws-lc-rs crypto provider.
@@ -37,15 +42,27 @@ use crate::error::TransportError;
 use crate::proxy::{self, network_secret_key};
 use crate::request::SendSettings;
 
-/// The client certificate configured for `host`, if any: [`NetworkSettings::certificate_for`],
-/// the one rule set the settings and the send path share. A client certificate is only
-/// ever presented to a host its pattern covers under RFC 6125 §6.4.3 — the wildcard is
-/// exactly one label, and never an IP address.
+/// The client certificate configured for `host` on an unknown port, if any:
+/// [`NetworkSettings::certificate_for`], the one rule set the settings and the send path
+/// share. A client certificate is only ever presented to a host its pattern covers under
+/// RFC 6125 §6.4.3 — the wildcard is exactly one label, and never an IP address. The send
+/// path asks by URL ([`certificate_for_url`]); this host-only form serves the tests.
+#[cfg(test)]
 pub(crate) fn certificate_for<'a>(
     network: &'a NetworkSettings,
     host: &str,
 ) -> Option<&'a ClientCertificate> {
     network.certificate_for(host)
+}
+
+/// The client certificate configured for `url`'s host and port, if any:
+/// [`NetworkSettings::certificate_for_address`] with the URL's port, the scheme's default
+/// when it names none, so a pattern naming a port covers that port only.
+pub(crate) fn certificate_for_url<'a>(
+    network: &'a NetworkSettings,
+    url: &Url,
+) -> Option<&'a ClientCertificate> {
+    network.certificate_for_address(url.host_str()?, url.port_or_known_default())
 }
 
 /// The TLS material one client is built with: part of the client cache key.
@@ -66,6 +83,18 @@ impl ClientTls {
             builder = builder.identity(identity.identity.clone());
         }
         builder
+    }
+
+    /// Whether this client's certificate is still one `network` lists, from the same
+    /// files and keychain entry. A client whose certificate was removed or re-pointed
+    /// must not stay cached: it holds the private key for the rest of the process.
+    pub(crate) fn identity_configured(&self, network: &NetworkSettings) -> bool {
+        self.identity.as_ref().is_none_or(|identity| {
+            network
+                .client_certificates
+                .iter()
+                .any(|certificate| certificate.kind == identity.source)
+        })
     }
 
     /// Whether a client built with `self` makes one cached with `other` obsolete: the
@@ -169,9 +198,12 @@ impl SendTls {
         }
     }
 
-    /// The TLS material of a hop to `url`. A plain-http hop has none; an https hop gets
-    /// the client certificate configured for ITS host — a redirect to another host never
-    /// carries the first host's certificate — and the CA bundle while verification is on.
+    /// The TLS material of a hop to `url`. An https hop gets the client certificate
+    /// configured for ITS host — a redirect to another host never carries the first
+    /// host's certificate — and the CA bundle while verification is on. A plain-http hop
+    /// has none, unless it goes through an HTTPS proxy: the TLS session is then the
+    /// proxy's own, so it gets the CA bundle (a corporate proxy's CA is what the bundle
+    /// is for) and never a client certificate.
     ///
     /// # Errors
     ///
@@ -183,11 +215,19 @@ impl SendTls {
         url: &Url,
     ) -> Result<ClientTls, TransportError> {
         if url.scheme() != "https" {
-            return Ok(ClientTls::default());
+            let through_https_proxy =
+                proxy::proxy_used(settings, url).is_some_and(|label| label.starts_with("https://"));
+            let roots = if through_https_proxy {
+                self.verified_roots(settings).await?
+            } else {
+                None
+            };
+            return Ok(ClientTls {
+                identity: None,
+                roots,
+            });
         }
-        let certificate = url
-            .host_str()
-            .and_then(|host| certificate_for(&settings.network, host));
+        let certificate = certificate_for_url(&settings.network, url);
         let identity = match certificate {
             Some(certificate) => {
                 refuse_https_proxy(settings, url)?;
@@ -195,11 +235,19 @@ impl SendTls {
             }
             None => None,
         };
-        let roots = match (&settings.network.ca_bundle_path, settings.verify_tls) {
-            (Some(path), true) => Some(self.roots(path).await?),
-            _ => None,
-        };
+        let roots = self.verified_roots(settings).await?;
         Ok(ClientTls { identity, roots })
+    }
+
+    /// The CA bundle, while verification is on: nothing reads it otherwise.
+    async fn verified_roots(
+        &mut self,
+        settings: &SendSettings,
+    ) -> Result<Option<ExtraRoots>, TransportError> {
+        match (&settings.network.ca_bundle_path, settings.verify_tls) {
+            (Some(path), true) => Ok(Some(self.roots(path).await?)),
+            _ => Ok(None),
+        }
     }
 
     async fn identity(
@@ -276,11 +324,31 @@ fn failure(file: &Path, cause: &str) -> TransportError {
 }
 
 fn read(file: &Path) -> Result<Vec<u8>, TransportError> {
-    std::fs::read(file).map_err(|error| match error.kind() {
+    std::fs::read(file).map_err(|error| read_failure(file, &error))
+}
+
+fn read_failure(file: &Path, error: &std::io::Error) -> TransportError {
+    match error.kind() {
         std::io::ErrorKind::NotFound => failure(file, "file not found"),
         std::io::ErrorKind::PermissionDenied => failure(file, "permission denied"),
         _ => failure(file, "could not be read"),
-    })
+    }
+}
+
+/// [`read`], refusing a file longer than `limit` bytes without reading past it.
+fn read_at_most(file: &Path, limit: u64) -> Result<Vec<u8>, TransportError> {
+    use std::io::Read as _;
+    let opened = std::fs::File::open(file).map_err(|error| read_failure(file, &error))?;
+    let mut bytes = Vec::new();
+    opened
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| read_failure(file, &error))?;
+    if u64::try_from(bytes.len()).is_ok_and(|len| len <= limit) {
+        Ok(bytes)
+    } else {
+        Err(failure(file, "the file is too large to be a PFX file"))
+    }
 }
 
 fn load_identity(
@@ -389,13 +457,17 @@ fn read_passphrase(
     })
 }
 
+/// The largest PFX file read. One holds a key and its chain — kilobytes — so anything
+/// past this is not one, and is neither read into memory nor handed to the parser.
+const MAX_PFX_LEN: u64 = 1024 * 1024;
+
 /// The certificate chain and PKCS#8 key inside the PFX at `path`.
 fn read_pfx(
     path: &Path,
     passphrase: &str,
 ) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TransportError> {
     use p12_keystore::error::Error;
-    let bytes = read(path)?;
+    let bytes = read_at_most(path, MAX_PFX_LEN)?;
     let keystore = p12_keystore::KeyStore::from_pkcs12(
         &bytes,
         passphrase,
@@ -528,3 +600,15 @@ pub(crate) fn load_root_ders(
 #[cfg(test)]
 #[path = "client_identity_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "client_identity_removal_tests.rs"]
+mod removal_tests;
+
+#[cfg(test)]
+#[path = "client_identity_proxy_roots_tests.rs"]
+mod proxy_roots_tests;
+
+#[cfg(test)]
+#[path = "client_identity_pfx_size_tests.rs"]
+mod pfx_size_tests;

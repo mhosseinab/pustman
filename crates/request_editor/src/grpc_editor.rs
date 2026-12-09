@@ -43,9 +43,8 @@ use api_model::{
     SessionError, SessionEvent, SessionMessageKind,
 };
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Context, ElementId, Entity, FocusHandle,
-    Focusable, IntoElement, ParentElement, Render, Role, SharedString, Subscription, Task,
-    WeakEntity, Window,
+    AnyElement, App, AppContext, Context, ElementId, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, Role, SharedString, Subscription, Task, WeakEntity, Window,
 };
 use gpui_tokio::Tokio;
 use grpc_client::descriptors::{MethodInfo, MethodKind};
@@ -67,7 +66,7 @@ use crate::auth_tab::{AuthTab, AuthTabEvent};
 use crate::grpc_transport::{GrpcTransport, REFLECTION_OVER_WEB_FIX, web_refusal};
 use crate::key_value_table::{KeyValueTable, KeyValueTableEvent, KeyValueTableShape};
 use crate::open_item::{OpenItemError, RequestKind, register_opener};
-use crate::save::{SavesToFile, file_in, save_tab, start_save, window_root};
+use crate::save::{SavesToFile, file_in, save_tab, window_root};
 use crate::send::InlineError;
 use crate::session_binding::{self, SessionBinding};
 use crate::session_recording::SessionRecording;
@@ -2125,13 +2124,7 @@ impl SavesToFile for GrpcEditor {
         cx.notify();
     }
 
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>) {
         let Request::Grpc(written) = written else {
             return;
         };
@@ -2144,9 +2137,6 @@ impl SavesToFile for GrpcEditor {
         }
         self.file_gone = false;
         cx.notify();
-        if save_again && self.draft != self.saved {
-            start_save(self, window_handle, cx);
-        }
     }
 }
 
@@ -2377,3 +2367,7 @@ mod example_confirm_tests;
 #[cfg(test)]
 #[path = "grpc_message_hint_tests.rs"]
 mod message_hint_tests;
+
+#[cfg(test)]
+#[path = "grpc_invoke_triggers_tests.rs"]
+mod invoke_triggers_tests;

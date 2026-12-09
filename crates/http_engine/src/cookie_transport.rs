@@ -12,12 +12,13 @@
 //! applied header is a plain [`Header`], whose `Debug` redacts its value like every
 //! other header's.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use reqwest::header::{COOKIE, SET_COOKIE};
 use url::Url;
 
 use crate::cookies::CookieJar;
+use crate::lock;
 use crate::request::Header;
 
 #[cfg(test)]
@@ -74,10 +75,4 @@ pub(crate) fn capture_cookies(jar: &Arc<Mutex<CookieJar>>, url: &Url, headers: &
         return;
     }
     lock(jar).store_response_cookies(url, &set_cookie_headers);
-}
-
-/// The jar lock. A poisoned lock still holds usable state, the rule the client cache
-/// follows (`reqwest_transport`).
-fn lock(jar: &Arc<Mutex<CookieJar>>) -> MutexGuard<'_, CookieJar> {
-    jar.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
