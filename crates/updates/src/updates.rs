@@ -26,6 +26,9 @@ pub use release_check::{
     load_state, release_request, save_state,
 };
 
+/// Where every "get the new version" action sends the user.
+pub const DOWNLOAD_PAGE_URL: &str = "https://mhosseinab.github.io/pustman/";
+
 /// The workspace version, which release tags (`v<semver>`) are compared against.
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
