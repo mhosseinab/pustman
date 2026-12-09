@@ -1,6 +1,6 @@
 //! A URL quoted in an error message never carries its userinfo or query.
 
-use super::url_for_display;
+use crate::url_for_display;
 
 #[test]
 fn test_url_for_display_strips_the_userinfo_and_the_query() {

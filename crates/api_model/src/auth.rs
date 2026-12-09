@@ -25,7 +25,7 @@ pub enum ApiKeyLocation {
 /// `Inherit` walks up to the parent folder and then the collection; `None` is an explicit
 /// "no auth" that stops the walk; a kind we cannot model is kept raw in `Unsupported` so an
 /// export round-trips what an import brought in (REQ-MODEL-02).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub enum Auth {
     /// Take the parent folder's or collection's auth.
     #[default]
@@ -55,6 +55,60 @@ pub enum Auth {
     /// An auth kind we do not model (Hawk, NTLM, ASAP, EdgeGrid, …), preserved
     /// verbatim.
     Unsupported(serde_json::Value),
+}
+
+/// A credential as `Debug` prints it: the mask when set, so logs never carry it.
+fn masked_option(value: &Option<String>) -> Option<&'static str> {
+    value.as_ref().map(|_| crate::redact::MASK)
+}
+
+impl std::fmt::Debug for Auth {
+    /// The derived shape with every credential masked and `extra` reduced to its keys:
+    /// an imported auth keeps unmodelled secrets there.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Auth::Inherit => f.write_str("Inherit"),
+            Auth::None => f.write_str("None"),
+            Auth::Basic {
+                username,
+                password,
+                extra,
+            } => f
+                .debug_struct("Basic")
+                .field("username", username)
+                .field("password", &masked_option(password))
+                .field("extra", &extra.keys().collect::<Vec<_>>())
+                .finish(),
+            Auth::Bearer { token, extra } => f
+                .debug_struct("Bearer")
+                .field("token", &masked_option(token))
+                .field("extra", &extra.keys().collect::<Vec<_>>())
+                .finish(),
+            Auth::ApiKey {
+                key,
+                value,
+                location,
+                extra,
+            } => f
+                .debug_struct("ApiKey")
+                .field("key", key)
+                .field("value", &masked_option(value))
+                .field("location", location)
+                .field("extra", &extra.keys().collect::<Vec<_>>())
+                .finish(),
+            Auth::Digest(auth) => f.debug_tuple("Digest").field(auth).finish(),
+            Auth::OAuth2(auth) => f.debug_tuple("OAuth2").field(auth).finish(),
+            Auth::AwsSigV4(auth) => f.debug_tuple("AwsSigV4").field(auth).finish(),
+            Auth::JwtBearer(auth) => f.debug_tuple("JwtBearer").field(auth).finish(),
+            Auth::OAuth1(auth) => f.debug_tuple("OAuth1").field(auth).finish(),
+            // The raw auth holds the credentials of a kind we do not model: only its
+            // type name prints.
+            Auth::Unsupported(raw) => f
+                .debug_tuple("Unsupported")
+                .field(&raw.get("type").and_then(serde_json::Value::as_str))
+                .finish(),
+        }
+    }
 }
 
 impl Auth {
@@ -432,6 +486,10 @@ where
 #[cfg(test)]
 #[path = "auth_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "auth_debug_redaction_tests.rs"]
+mod debug_redaction_tests;
 
 #[cfg(test)]
 #[path = "auth_credentials_tests.rs"]

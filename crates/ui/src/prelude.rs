@@ -26,7 +26,9 @@ pub use crate::components::button::{
     Button, ButtonSize, ButtonStyle, ClickHandler, IconButton, IconButtonShape, TintColor,
 };
 pub use crate::components::confirm_popover::ConfirmPopover;
-pub use crate::components::context_menu::{ContextMenu, floating_menu, floating_menu_at_end};
+pub use crate::components::context_menu::{
+    ContextMenu, ContextMenuEvent, floating_menu, floating_menu_at_end,
+};
 pub use crate::components::divider::{Divider, DividerColor};
 pub use crate::components::empty_state::EmptyState;
 pub use crate::components::form_field::{FormField, field_box};
