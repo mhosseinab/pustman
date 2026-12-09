@@ -1,5 +1,5 @@
 //! Review fixes: Skip keeps a symlinked settings file a symlink, and a cached offer is
-//! re-validated on load (url, `updates.check`).
+//! re-validated on load (notes, `updates.check`).
 
 use std::sync::{Arc, Mutex};
 
@@ -11,14 +11,13 @@ use ui::test_support::init_test;
 
 use super::*;
 
-fn cached_store(html_url: &str) -> Arc<Mutex<LocalStore>> {
+fn cached_store() -> Arc<Mutex<LocalStore>> {
     let mut store = LocalStore::open_in_memory().unwrap_or_else(|error| panic!("store: {error}"));
     store
         .migrate()
         .unwrap_or_else(|error| panic!("migrate: {error}"));
     let release = Release {
         version: semver::Version::new(99, 0, 0),
-        html_url: html_url.to_string(),
         notes_markdown: "notes\u{202E}reversed".to_string(),
         published_at: None,
     };
@@ -35,12 +34,11 @@ fn cached_store(html_url: &str) -> Arc<Mutex<LocalStore>> {
 fn checker_with_cache(
     cx: &mut TestAppContext,
     user_settings: Option<&str>,
-    html_url: &str,
 ) -> (Entity<UpdateChecker>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("temp dir: {error}"));
     let settings_file = dir.path().join("settings.json");
     let transport: Arc<dyn Transport> = Arc::new(FakeTransport::new(cx.executor()));
-    let store = cached_store(html_url);
+    let store = cached_store();
     let checker = cx.update(|cx| {
         init_test(cx);
         workspace::init(cx);
@@ -56,24 +54,16 @@ fn checker_with_cache(
 }
 
 #[gpui::test]
-fn test_cached_file_url_is_replaced_by_the_github_release_page(cx: &mut TestAppContext) {
-    let (checker, _dir) = checker_with_cache(cx, None, "file:///etc/passwd");
+fn test_cached_notes_are_resanitized_on_load(cx: &mut TestAppContext) {
+    let (checker, _dir) = checker_with_cache(cx, None);
     let available = cx.read(|cx| checker.read(cx).available().cloned());
     let release = available.unwrap_or_else(|| panic!("the cached offer still shows"));
-    assert_eq!(
-        release.html_url,
-        "https://github.com/mhosseinab/pustman/releases/tag/v99.0.0"
-    );
     assert_eq!(release.notes_markdown, "notesreversed");
 }
 
 #[gpui::test]
 fn test_cached_offer_is_hidden_when_update_checks_are_off(cx: &mut TestAppContext) {
-    let (checker, _dir) = checker_with_cache(
-        cx,
-        Some(r#"{"updates":{"check":false}}"#),
-        "https://github.com/mhosseinab/pustman/releases/tag/v99.0.0",
-    );
+    let (checker, _dir) = checker_with_cache(cx, Some(r#"{"updates":{"check":false}}"#));
     assert!(cx.read(|cx| checker.read(cx).available().is_none()));
 }
 

@@ -15,48 +15,6 @@ fn stable() -> UpdateSettings {
     }
 }
 
-async fn offered_url(cx: &TestAppContext, html_url: &str) -> Option<String> {
-    let body = serde_json::json!([{
-        "tag_name": "v1.2.0",
-        "html_url": html_url,
-        "body": "Notes",
-    }])
-    .to_string();
-    let transport = FakeTransport::new(cx.executor());
-    transport.push_response(Duration::ZERO, 200, body);
-    let current = Version::new(1, 0, 0);
-    let (result, _) = check(&transport, &UpdateState::default(), &current, &stable(), 1).await;
-    match result {
-        CheckResult::Available(release) => Some(release.html_url),
-        _ => None,
-    }
-}
-
-#[gpui::test]
-async fn untrusted_release_urls_are_replaced_by_the_tag_page(cx: &mut TestAppContext) {
-    let fallback = "https://github.com/mhosseinab/pustman/releases/tag/v1.2.0";
-    for hostile in [
-        "https://evil.example/mhosseinab/pustman/releases/tag/v1.2.0",
-        "javascript:alert(1)",
-        "http://github.com/mhosseinab/pustman/releases/tag/v1.2.0",
-        "",
-        "https://github.com.evil.example/mhosseinab/pustman/releases/",
-        "https://github.com/someone/else/releases/tag/v1.2.0",
-    ] {
-        assert_eq!(
-            offered_url(cx, hostile).await.as_deref(),
-            Some(fallback),
-            "{hostile}"
-        );
-    }
-}
-
-#[gpui::test]
-async fn a_trusted_release_url_is_kept(cx: &mut TestAppContext) {
-    let url = "https://github.com/mhosseinab/pustman/releases/tag/v1.2.0";
-    assert_eq!(offered_url(cx, url).await.as_deref(), Some(url));
-}
-
 #[test]
 fn notes_drop_format_and_bidi_controls_and_stay_capped() {
     let notes = plain_notes("a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}e\u{200F}\n\tf");

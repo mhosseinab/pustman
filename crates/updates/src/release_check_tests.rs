@@ -125,7 +125,6 @@ async fn non_semver_tags_are_ignored(cx: &mut TestAppContext) {
 async fn not_modified_keeps_cached_result(cx: &mut TestAppContext) {
     let cached = CheckResult::Available(Release {
         version: version("1.1.0"),
-        html_url: "https://github.com/mhosseinab/pustman/releases/tag/v1.1.0".into(),
         notes_markdown: "Notes".into(),
         published_at: None,
     });

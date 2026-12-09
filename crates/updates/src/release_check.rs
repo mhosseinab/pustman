@@ -26,9 +26,6 @@ const KV_ETAG: &str = "updates.etag";
 const KV_RESULT: &str = "updates.result";
 const KV_CANDIDATES: &str = "updates.candidates";
 
-/// Where release pages may point; anything else is replaced by the tag's page.
-const RELEASE_PAGE_PREFIX: &str = "/mhosseinab/pustman/releases/";
-
 /// Longer `ETag`s are not kept: a sane one is a short quoted hash.
 const ETAG_LIMIT: usize = 256;
 
@@ -36,7 +33,6 @@ const ETAG_LIMIT: usize = 256;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Release {
     pub version: Version,
-    pub html_url: String,
     /// The release body as plain text: control characters removed, capped at
     /// [`NOTES_LIMIT`].
     pub notes_markdown: String,
@@ -91,8 +87,6 @@ struct GithubRelease {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
-    #[serde(default)]
-    html_url: String,
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
@@ -219,7 +213,7 @@ fn pick_release(
         })
 }
 
-/// The non-draft `v<semver>` releases, with url and notes sanitized.
+/// The non-draft `v<semver>` releases, with notes sanitized.
 fn candidates(releases: Vec<GithubRelease>) -> Vec<Candidate> {
     releases
         .into_iter()
@@ -229,7 +223,6 @@ fn candidates(releases: Vec<GithubRelease>) -> Vec<Candidate> {
             Some(Candidate {
                 prerelease: release.prerelease,
                 release: Release {
-                    html_url: release_page(&release.html_url, &release.tag_name),
                     version,
                     notes_markdown: plain_notes(release.body.as_deref().unwrap_or_default()),
                     published_at: release.published_at,
@@ -237,24 +230,6 @@ fn candidates(releases: Vec<GithubRelease>) -> Vec<Candidate> {
             })
         })
         .collect()
-}
-
-/// `html_url` when it is an https page of this repo's releases on github.com, else
-/// the page of `tag` (already validated as `v<semver>`, so safe in a path).
-fn release_page(html_url: &str, tag: &str) -> String {
-    let trusted = url::Url::parse(html_url).is_ok_and(|url| {
-        url.scheme() == "https"
-            && url.host_str() == Some("github.com")
-            && url.port().is_none()
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.path().starts_with(RELEASE_PAGE_PREFIX)
-    });
-    if trusted {
-        html_url.to_string()
-    } else {
-        format!("https://github.com{RELEASE_PAGE_PREFIX}tag/{tag}")
-    }
 }
 
 /// An `ETag` worth sending back: non-empty, at most [`ETAG_LIMIT`] bytes, visible ASCII.
@@ -310,9 +285,8 @@ pub fn load_state(store: &LocalStore) -> Result<UpdateState> {
     Ok(state)
 }
 
-/// The url and notes rules a fresh release list gets.
+/// The notes rules a fresh release list gets.
 fn resanitize(release: &mut Release) {
-    release.html_url = release_page(&release.html_url, &format!("v{}", release.version));
     release.notes_markdown = plain_notes(&release.notes_markdown);
 }
 
@@ -345,3 +319,7 @@ mod tests;
 #[cfg(test)]
 #[path = "release_check_hardening_tests.rs"]
 mod hardening_tests;
+
+#[cfg(test)]
+#[path = "release_check_legacy_cache_tests.rs"]
+mod legacy_cache_tests;
