@@ -14,6 +14,7 @@
 //! drawing lays out only the rows the window can show.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use api_model::{ItemId, Request};
@@ -34,6 +35,10 @@ use crate::crud::{Crud, NewCollection};
 use crate::navigation::{COLLECTIONS_TREE_CONTEXT, Navigation};
 use crate::problems::Problems;
 use crate::reorder::Reorder;
+
+#[cfg(test)]
+#[path = "problem_row_file_name_tests.rs"]
+mod problem_row_file_name_tests;
 
 #[cfg(test)]
 #[path = "tree_tests.rs"]
@@ -664,6 +669,7 @@ impl CollectionsTree {
             Color::Default,
             cx,
         )
+        .into_any_element()
     }
 
     /// A problem row: the error badge (`crate::problems`) beside its message naming the
@@ -679,17 +685,16 @@ impl CollectionsTree {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = SharedString::from(format!("{summary}: {detail}"));
-        let badge = self.problem_badge(path, summary, detail.clone(), guidance, row_key, cx);
+        let badge =
+            self.problem_badge(path.clone(), summary, detail.clone(), guidance, row_key, cx);
         // A root-level leaf: the badge sits in the column a request's method badge does,
         // with the frame's own gap before the message.
         self.row_frame(0, row_key, None, label, cx)
             .pl(leaf_inset(0, cx))
             .child(badge)
-            .child(row_label(
-                detail,
+            .child(problem_message(
+                &path,
                 ElementId::from(format!("{row_key}-name")),
-                TextSize::Small,
-                Color::Muted,
                 cx,
             ))
             .into_any_element()
@@ -1135,6 +1140,30 @@ fn leaf_inset(depth: usize, cx: &App) -> Rems {
     DynamicSpacing::Base04.rems(cx) + px_to_rems(indent + LEAF_INSET_PX)
 }
 
+/// A problem row's text: the file's name. Every problem path shares its leading folders,
+/// so the whole message ("<file>:<line> <reason>") cut to the row's width read the same on
+/// every row; the badge already says what is wrong and its tooltip carries the whole message.
+pub(crate) fn problem_message(path: &str, id: ElementId, cx: &App) -> Stateful<Div> {
+    row_label(
+        problem_file_name(path),
+        id,
+        TextSize::Small,
+        Color::Muted,
+        cx,
+    )
+}
+
+/// The file name `path` ends in, or `path` itself when it names none.
+pub(crate) fn problem_file_name(path: &str) -> SharedString {
+    Path::new(path)
+        .file_name()
+        .map_or_else(
+            || path.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+        .into()
+}
+
 /// Text that can overflow a row: truncated, with the full value in its hover tooltip
 /// when — and only when — the drawn text is not the whole of it (the History rows'
 /// target's shape).
@@ -1144,7 +1173,7 @@ fn row_label(
     size: TextSize,
     color: Color,
     cx: &App,
-) -> AnyElement {
+) -> Stateful<Div> {
     let full_text = text.clone();
     let styled = StyledText::new(text);
     // The layout the text fills once the row lays it out — read at hover time to see
@@ -1169,7 +1198,6 @@ fn row_label(
                 }
             }),
         )
-        .into_any_element()
 }
 
 /// The rows the tree draws: the snapshot's items threaded through the `order` arrays and
