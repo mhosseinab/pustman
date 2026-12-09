@@ -828,7 +828,9 @@ impl BodyTab {
                     }
                     Err(error) => {
                         tab.error = Some(SharedString::from(format!(
-                            "Beautify could not format this body: {error}."
+                            "Beautify could not format this body as {}: {error}. Fix the \
+                             body, or choose its language above.",
+                            formatter.label()
                         )));
                     }
                 }
