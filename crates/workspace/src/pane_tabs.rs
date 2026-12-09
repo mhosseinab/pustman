@@ -136,6 +136,13 @@ impl Pane {
         self.activate_tab_at((self.active_position().unwrap_or(0) + len - 1) % len, cx);
     }
 
+    /// Whether the tab of `entity_id` is pinned.
+    pub fn is_pinned(&self, entity_id: EntityId) -> bool {
+        self.position_of(entity_id)
+            .and_then(|index| self.tabs.get(index))
+            .is_some_and(|tab| tab.pinned)
+    }
+
     /// Pin or unpin the tab of `entity_id`. Pinned tabs sort before the unpinned ones,
     /// keeping their relative order.
     pub fn set_pinned(&mut self, entity_id: EntityId, pinned: bool, cx: &mut Context<Self>) {
