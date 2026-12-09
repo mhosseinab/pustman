@@ -362,7 +362,7 @@ impl WebSocketSettingsTab {
 
 /// One Settings row across the tab's whole width: the name and its help on the left,
 /// the control at the right edge, a divider under it (Figma WebSocket Settings). The
-/// editor's Closing and Message log rows use it too.
+/// editor's Closing rows use it too.
 pub(crate) fn setting_row(
     name: SharedString,
     description: SharedString,
@@ -394,13 +394,22 @@ pub(crate) fn setting_row(
         .into_any_element()
 }
 
-/// A Settings group's title ("Connection", "Closing", "Message log").
+/// A Settings group's title ("Connection", "Closing").
 pub(crate) fn setting_group(title: &'static str, cx: &App) -> Div {
     div().pt(DynamicSpacing::Base08.rems(cx)).child(
-        Label::new(SharedString::new_static(title))
-            .size(LabelSize::Small)
-            .color(Color::Muted),
+        div()
+            .debug_selector(move || setting_group_selector(title))
+            .child(
+                Label::new(SharedString::new_static(title))
+                    .size(LabelSize::Small)
+                    .color(Color::Muted),
+            ),
     )
+}
+
+/// Test hook: a Settings group's title.
+pub fn setting_group_selector(title: &str) -> String {
+    format!("websocket-settings-group-{title}")
 }
 
 /// A text control's box width, for rows the editor adds beside these.
