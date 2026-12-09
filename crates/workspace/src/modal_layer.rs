@@ -40,6 +40,9 @@ const MODAL_LAYER_ID: &str = "modal-layer";
 /// modal" is measured against, and what tests find the dialog by.
 const MODAL_CONTAINER_ID: &str = "modal-container";
 
+/// How many tab stops [`ModalLayer::move_focus`] walks looking for one inside the modal.
+const MAX_TAB_STOP_HOPS: usize = 512;
+
 /// A view the [`ModalLayer`] can host: renders, takes keyboard focus and says when it is
 /// done by emitting [`DismissEvent`]. Implementers opt in with `impl ModalView for … {}`.
 pub trait ModalView: Render + Focusable + EventEmitter<DismissEvent> {
@@ -127,6 +130,40 @@ impl ModalLayer {
         // `active` drops at the end of this method: that detaches the DismissEvent
         // subscription and lets the modal view go.
         cx.notify();
+    }
+
+    /// Move focus to the next (or previous) tab stop. While a modal holds focus the walk
+    /// skips every stop outside it, so Tab cycles inside the modal instead of reaching
+    /// what the scrim covers; GPUI's own walk spans the whole window.
+    pub fn move_focus(&self, forward: bool, window: &mut Window, cx: &mut App) {
+        let step = |window: &mut Window, cx: &mut App| {
+            if forward {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+        };
+        let Some(modal) = self
+            .active
+            .as_ref()
+            .map(|active| active.focus_handle.clone())
+            .filter(|handle| handle.contains_focused(window, cx))
+        else {
+            step(window, cx);
+            return;
+        };
+        let start = window.focused(cx);
+        // Bounded: a modal with no tab stops of its own must not spin forever.
+        for _ in 0..MAX_TAB_STOP_HOPS {
+            step(window, cx);
+            let now = window.focused(cx);
+            if modal.contains_focused(window, cx) || now == start {
+                return;
+            }
+        }
+        if let Some(start) = start {
+            window.focus(&start, cx);
+        }
     }
 
     /// Whether a modal is on screen.
@@ -239,3 +276,7 @@ mod placement_tests;
 #[cfg(test)]
 #[path = "modal_layer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "modal_layer_tab_tests.rs"]
+mod tab_tests;
