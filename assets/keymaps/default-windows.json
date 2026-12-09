@@ -19,6 +19,7 @@
       "ctrl-s": "workspace::Save",
       "ctrl-t": "workspace::NewTab",
       "ctrl-w": "workspace::CloseTab",
+      "ctrl-shift-w": "window::CloseWindow",
       "ctrl-tab": "workspace::NextTab",
       "ctrl-shift-tab": "workspace::PreviousTab",
       "ctrl-alt-c": "workspace::ToggleConsole",

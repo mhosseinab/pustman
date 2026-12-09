@@ -7,3 +7,4 @@ Icon=@ICON_BASENAME@
 Terminal=false
 Categories=Development;Network;
 StartupNotify=true
+StartupWMClass=pustman
