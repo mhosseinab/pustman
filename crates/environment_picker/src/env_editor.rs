@@ -82,9 +82,9 @@
 //! is no fallback: a secret value is never parked in the file or in `storage` because the
 //! keychain said no. Save order is the staleness re-read — a refused save writes nothing
 //! anywhere — then the keychain's sets (each keeping the value it replaces), the local
-//! values, the file — the commit point (above) — and only after the file has landed the
-//! keychain's removals. A failure before the commit point restores the values the sets
-//! overwrote before it reports: what is left is at worst an orphaned entry, or — when a
+//! values, a second staleness check, the file — the commit point (above) — and only after
+//! the file has landed the keychain's removals. A failure before the commit point
+//! restores the values the sets overwrote before it reports: what is left is at worst an orphaned entry, or — when a
 //! restore itself fails — a message naming the keys that may now hold the new value.
 //!
 //! `Decision:` the editor reads the scope as it is *now* when it opens — the item
@@ -235,6 +235,10 @@ mod tab_review_tests;
 mod design_tests;
 
 #[cfg(test)]
+#[path = "env_editor_save_race_tests.rs"]
+mod save_race_tests;
+
+#[cfg(test)]
 #[path = "env_editor_test_lookup.rs"]
 pub(crate) mod test_lookup;
 
@@ -345,6 +349,10 @@ const SAVE_FAILURE_PREFIX: &str = "Could not save the variables — ";
 /// staleness re-read runs first (module docs), so a refused save writes nothing anywhere
 /// and the editor keeps its rows open on the teammate's file.
 const CHANGED_ON_DISK_MESSAGE: &str = "The variables changed on disk since this editor was opened — close it and reopen it to see the current values. Nothing was saved.";
+
+/// What a save whose file changed on disk after its first staleness check is refused
+/// with, after [`landed_note`] says which parts landed and which were undone.
+const CHANGED_WHILE_SAVING_MESSAGE: &str = "the shared file is unchanged — it changed on disk while saving; close this editor and reopen it to see the current values";
 
 /// What a failure during the local values or the shared-file write is shown with, after
 /// [`landed_note`] says which parts landed and which were undone (module docs).
@@ -2173,7 +2181,22 @@ fn persist_scope(plan: SavePlan, store: Arc<Mutex<LocalStore>>) -> Result<Writte
             "{note}; {LOCALS_FAILED_MESSAGE}{error}"
         )));
     }
-    // 3. The shared file (module docs): the commit point.
+    // 3. The staleness check again: the keychain writes above can wait on an OS prompt,
+    // so a write landing meanwhile is caught here rather than overwritten. Only the
+    // instant between this read and the write below stays unchecked.
+    if let Some(relative) = &plan.file_path
+        && read_file_state(&plan.root.join(relative)).ok().as_ref() != Some(&plan.fingerprint)
+    {
+        let restores_failed = rollback_applied(&plan, &applied);
+        let note = landed_note(
+            (!applied.is_empty()).then(|| keychain_note(&restores_failed)),
+            (locals_touched > 0).then(|| LOCALS_SAVED_NOTE.to_string()),
+        );
+        return Err(SaveFailure(format!(
+            "{note}; {CHANGED_WHILE_SAVING_MESSAGE}"
+        )));
+    }
+    // 4. The shared file (module docs): the commit point.
     let file = match workspace_store::save_item(&plan.root, &plan.item) {
         Ok(file) => file,
         Err(error) => {
@@ -2185,7 +2208,7 @@ fn persist_scope(plan: SavePlan, store: Arc<Mutex<LocalStore>>) -> Result<Writte
             return Err(SaveFailure(format!("{note}; {FILE_FAILED_MESSAGE}{error}")));
         }
     };
-    // 4. The keychain's removals (module docs): only now, after the commit point. A
+    // 5. The keychain's removals (module docs): only now, after the commit point. A
     // removal that fails leaves at worst an orphaned entry and is reported as a warning
     // rather than failing a save that has already landed.
     let mut warnings = Vec::new();
