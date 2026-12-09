@@ -1179,3 +1179,7 @@ mod auth_redirect_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_redirect_method_tests.rs"]
 mod redirect_method_tests;
+
+#[cfg(test)]
+#[path = "reqwest_transport_redirect_arms_tests.rs"]
+mod redirect_arms_tests;
