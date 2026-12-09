@@ -14,8 +14,13 @@
 //!   a line of the file.
 //! - Key material never reaches `Debug`: [`LoadedIdentity`] and [`ExtraRoots`] print their
 //!   file only. A cached client is keyed by a SHA-256 fingerprint of what it was built
-//!   with, so a replaced certificate, passphrase or bundle builds a new client and the
-//!   old one is evicted ([`ClientTls::supersedes`]).
+//!   with, so a replaced certificate or bundle builds a new client and the old one is
+//!   evicted ([`ClientTls::supersedes`]); a rotated passphrase over the same key needs
+//!   no new client. A certificate removed from the settings, or re-pointed at other
+//!   files, evicts every client still holding its key ([`ClientTls::identity_configured`]).
+//! - Verification off does not stop the configured client certificate: a server that
+//!   asks for one gets it, since the host's pattern chose it and a test server with a
+//!   self-signed certificate is exactly where both settings meet.
 //! - Scope: this covers sends through [`crate::ReqwestTransport`]. The WebSocket and
 //!   gRPC clients take the same settings in their own steps; all three share the one
 //!   aws-lc-rs crypto provider.
@@ -66,6 +71,18 @@ impl ClientTls {
             builder = builder.identity(identity.identity.clone());
         }
         builder
+    }
+
+    /// Whether this client's certificate is still one `network` lists, from the same
+    /// files and keychain entry. A client whose certificate was removed or re-pointed
+    /// must not stay cached: it holds the private key for the rest of the process.
+    pub(crate) fn identity_configured(&self, network: &NetworkSettings) -> bool {
+        self.identity.as_ref().is_none_or(|identity| {
+            network
+                .client_certificates
+                .iter()
+                .any(|certificate| certificate.kind == identity.source)
+        })
     }
 
     /// Whether a client built with `self` makes one cached with `other` obsolete: the
@@ -169,9 +186,12 @@ impl SendTls {
         }
     }
 
-    /// The TLS material of a hop to `url`. A plain-http hop has none; an https hop gets
-    /// the client certificate configured for ITS host — a redirect to another host never
-    /// carries the first host's certificate — and the CA bundle while verification is on.
+    /// The TLS material of a hop to `url`. An https hop gets the client certificate
+    /// configured for ITS host — a redirect to another host never carries the first
+    /// host's certificate — and the CA bundle while verification is on. A plain-http hop
+    /// has none, unless it goes through an HTTPS proxy: the TLS session is then the
+    /// proxy's own, so it gets the CA bundle (a corporate proxy's CA is what the bundle
+    /// is for) and never a client certificate.
     ///
     /// # Errors
     ///
@@ -183,7 +203,17 @@ impl SendTls {
         url: &Url,
     ) -> Result<ClientTls, TransportError> {
         if url.scheme() != "https" {
-            return Ok(ClientTls::default());
+            let through_https_proxy =
+                proxy::proxy_used(settings, url).is_some_and(|label| label.starts_with("https://"));
+            let roots = if through_https_proxy {
+                self.verified_roots(settings).await?
+            } else {
+                None
+            };
+            return Ok(ClientTls {
+                identity: None,
+                roots,
+            });
         }
         let certificate = url
             .host_str()
@@ -195,11 +225,19 @@ impl SendTls {
             }
             None => None,
         };
-        let roots = match (&settings.network.ca_bundle_path, settings.verify_tls) {
-            (Some(path), true) => Some(self.roots(path).await?),
-            _ => None,
-        };
+        let roots = self.verified_roots(settings).await?;
         Ok(ClientTls { identity, roots })
+    }
+
+    /// The CA bundle, while verification is on: nothing reads it otherwise.
+    async fn verified_roots(
+        &mut self,
+        settings: &SendSettings,
+    ) -> Result<Option<ExtraRoots>, TransportError> {
+        match (&settings.network.ca_bundle_path, settings.verify_tls) {
+            (Some(path), true) => Ok(Some(self.roots(path).await?)),
+            _ => Ok(None),
+        }
     }
 
     async fn identity(
@@ -528,3 +566,11 @@ pub(crate) fn load_root_ders(
 #[cfg(test)]
 #[path = "client_identity_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "client_identity_removal_tests.rs"]
+mod removal_tests;
+
+#[cfg(test)]
+#[path = "client_identity_proxy_roots_tests.rs"]
+mod proxy_roots_tests;

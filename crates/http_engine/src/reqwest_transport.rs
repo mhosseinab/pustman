@@ -216,6 +216,8 @@ impl HopClients {
             proxy,
             tls: self.tls.for_hop(settings, url).await?,
         };
+        lock(&self.clients)
+            .retain(|existing, _| existing.tls.identity_configured(&settings.network));
         Ok((client_for(&self.clients, key)?, route))
     }
 
