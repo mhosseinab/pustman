@@ -11,7 +11,9 @@
 //! - [`SelectorInputs`]: the picker's confirmed choice is the active environment.
 //! - [`EnvEditorInputs`]: the environment editor refreshes them after a save, which is
 //!   how a changed shared or local value — or a set or removed secret — reaches the open
-//!   editors.
+//!   editors. Beside them the wire installs [`EnvEditorScopes`] — the globals and the
+//!   collections — so `environment::EditSecret` opens the scope that holds a Global or
+//!   Collection secret while an environment is active.
 //! - [`SecretInputs`]: the keychain every editor's [`SecretSources`] reads at send.
 //!
 //! `Decision:` the scope rules are `variables`' own: the stack is built with
@@ -157,7 +159,7 @@ use api_model::{
 use environment_picker::env_editor::write::{
     ValueLayer, VariableChange, VariableWrite, WriteScope,
 };
-use environment_picker::env_editor::{self, EditTarget, EnvEditorInputs};
+use environment_picker::env_editor::{self, EditTarget, EnvEditorInputs, EnvEditorScopes};
 use environment_picker::quick_look::{self, QuickLookInputs};
 use environment_picker::secret_values::{self, SecretInputs};
 use environment_picker::selector::{self, SelectorInputs};
@@ -1296,6 +1298,9 @@ fn remove_inputs(cx: &mut App) {
     if cx.has_global::<EnvEditorInputs>() {
         drop(cx.remove_global::<EnvEditorInputs>());
     }
+    if cx.has_global::<EnvEditorScopes>() {
+        drop(cx.remove_global::<EnvEditorScopes>());
+    }
 }
 
 /// Whether `pustman.json` carries a globals field at all — so an unreadable one is
@@ -1941,17 +1946,25 @@ fn install_inputs(open: &OpenScopes, cx: &mut App) {
         .active_environment()
         .map(|(_, target)| target)
         .or(open.globals.as_ref());
+    let inputs_for = |target: &EditTarget| EnvEditorInputs {
+        workspace_id: workspace_key.clone(),
+        workspace_root: open.identity.root.clone(),
+        target: target.clone(),
+        local_values: open.local_values_of(target.scope_id()),
+        store: Arc::clone(&store),
+    };
+    // Where `environment::EditSecret` opens when the installed scope has no row for the
+    // secret: a Global or Collection secret while an environment is active.
+    let scopes = open
+        .globals
+        .iter()
+        .chain(open.collections.values())
+        .filter(|scope| target.is_none_or(|target| target.scope_id() != scope.scope_id()))
+        .map(inputs_for)
+        .collect();
+    env_editor::install_scopes(cx, EnvEditorScopes { scopes });
     if let Some(target) = target {
-        env_editor::install_inputs(
-            cx,
-            EnvEditorInputs {
-                workspace_id: workspace_key,
-                workspace_root: open.identity.root.clone(),
-                target: target.clone(),
-                local_values: open.local_values_of(target.scope_id()),
-                store,
-            },
-        );
+        env_editor::install_inputs(cx, inputs_for(target));
     }
 }
 

@@ -533,6 +533,7 @@ impl GraphQlEditor {
             != crate::graphql_schema_bar::cache_url(url, &scopes);
         self.scopes = Arc::new(scopes);
         self.refresh_highlights(cx);
+        self.recheck_showing_warning(cx);
         // Another environment is another endpoint: show the schema cached for it.
         if key_changed {
             self.load_cached_schema(cx);
@@ -547,6 +548,7 @@ impl GraphQlEditor {
         });
         self.secret_sources = sources;
         self.refresh_line(cx);
+        self.recheck_showing_warning(cx);
     }
 
     /// The active environment's display name (the app's scope wire sets it beside the
@@ -1001,6 +1003,13 @@ impl GraphQlEditor {
     fn draft_edited(&mut self, cx: &mut Context<Self>) {
         self.inline_error = None;
         self.refresh_line(cx);
+        self.recheck_showing_warning(cx);
+    }
+
+    /// Re-check a showing warning bar against the draft, scopes and keychain as they are
+    /// now: it names what is still unresolved, or goes once nothing is — a secret set in
+    /// the variables editor takes it down without another send.
+    fn recheck_showing_warning(&mut self, cx: &mut Context<Self>) {
         if self.unresolved_warning.is_none() {
             return;
         }
@@ -1010,7 +1019,10 @@ impl GraphQlEditor {
             .and_then(|warnings| {
                 unresolved_names(&warnings).map(|names| UnresolvedWarning::new(names.to_vec()))
             });
-        self.unresolved_warning = checked;
+        if checked != self.unresolved_warning {
+            self.unresolved_warning = checked;
+            cx.notify();
+        }
     }
 
     fn handle_send(&mut self, _: &Send, _window: &mut Window, cx: &mut Context<Self>) {

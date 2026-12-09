@@ -447,6 +447,59 @@ pub fn install_inputs(cx: &mut App, inputs: EnvEditorInputs) {
     cx.set_global(inputs);
 }
 
+/// The open workspace's other editable scopes — its globals and its collections' variables
+/// — beside the one [`EnvEditorInputs`] names: where `environment::EditSecret` opens when
+/// the installed scope has no secret row for the name it carries ([`secret_scope`]).
+///
+/// `Decision:` a separate global rather than a field on [`EnvEditorInputs`]: the
+/// installed scope is still what every plain open edits, and this is only the
+/// fallback an `EditSecret` reads.
+#[derive(Clone, Default)]
+pub struct EnvEditorScopes {
+    pub scopes: Vec<EnvEditorInputs>,
+}
+
+impl Global for EnvEditorScopes {}
+
+/// Install the scopes an `environment::EditSecret` may open besides the installed one.
+pub fn install_scopes(cx: &mut App, scopes: EnvEditorScopes) {
+    cx.set_global(scopes);
+}
+
+/// Whether `target` holds a secret row for `name`.
+fn holds_secret(target: &EditTarget, name: &str) -> bool {
+    target
+        .variables()
+        .iter()
+        .any(|variable| variable.key == name && variable.kind == VariableKind::Secret)
+}
+
+/// The scope `environment::EditSecret` for `name` opens: the installed one when it holds
+/// a secret row for `name` — the active environment, whose row wins over every other
+/// scope — otherwise the one other scope of the same workspace that does. A Global secret
+/// set while an environment is active used to open that environment, which has no row
+/// for it, so the value could not be set from "Set it…" at all.
+///
+/// `Decision:` when more than one other scope holds the secret (the globals and a
+/// collection), which one a request resolves depends on the request, which the action
+/// does not name; the installed scope is opened and its "no row" toast says so, rather
+/// than guessing and letting the user set a value the send never reads.
+fn secret_scope(installed: EnvEditorInputs, name: &str, cx: &App) -> EnvEditorInputs {
+    if holds_secret(&installed.target, name) {
+        return installed;
+    }
+    let Some(scopes) = cx.try_global::<EnvEditorScopes>() else {
+        return installed;
+    };
+    let mut holding = scopes.scopes.iter().filter(|scope| {
+        scope.workspace_id == installed.workspace_id && holds_secret(&scope.target, name)
+    });
+    match (holding.next(), holding.next()) {
+        (Some(scope), None) => scope.clone(),
+        _ => installed,
+    }
+}
+
 /// Why an item cannot be edited as a variables scope, or cannot be written back.
 /// Carries no payload on purpose: a parse or serialization error's own text can quote
 /// input, and input can hold values (AGENTS.md › Security).
@@ -2509,6 +2562,10 @@ fn open_editor(aim: Aim, cx: &mut App) {
                     }
                     return None;
                 }
+            };
+            let inputs = match &aim {
+                Aim::Secret(name) => secret_scope(inputs, name, cx),
+                Aim::Nothing | Aim::Add { .. } => inputs,
             };
             // One tab per scope: an open tab is activated and aimed, never read again —
             // its unsaved edits are the user's.
