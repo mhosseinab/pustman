@@ -260,6 +260,15 @@ impl SessionStore {
         self.events.get(self.events_head..).unwrap_or_default()
     }
 
+    /// The temp file behind event `seq`'s spilled payload. A reader that holds the
+    /// handle keeps the file on disk across a [`Self::clear`] until it is done.
+    pub(crate) fn spill_file(&self, seq: usize) -> Option<SpilledFile> {
+        self.spill_files
+            .iter()
+            .find(|(file_seq, _)| *file_seq == seq)
+            .map(|(_, file)| file.clone())
+    }
+
     /// The held event with sequence number `seq`; `None` once it was dropped.
     pub fn event(&self, seq: usize) -> Option<&SessionEvent> {
         self.events().get(seq.checked_sub(self.dropped)?)

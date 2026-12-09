@@ -365,9 +365,13 @@ impl SessionLog {
                 let path = path.clone();
                 let prefix = prefix.clone();
                 let len = *len;
+                // Held until the read is done, so a Clear meanwhile cannot delete the file
+                // out from under the copy.
+                let spill_file = self.store.read(cx).spill_file(seq);
                 self.toolbar.copy_task = Some(cx.spawn(async move |_this, cx| {
                     let copied = cx
                         .background_spawn(async move {
+                            let _spill_file = spill_file;
                             read_spilled(&path, &prefix, len)
                                 .map(|bytes| clipboard_text(kind, &bytes))
                         })
@@ -745,3 +749,7 @@ mod clear_pause_tests;
 #[cfg(test)]
 #[path = "log_toolbar_copy_tests.rs"]
 mod copy_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_copy_clear_tests.rs"]
+mod copy_clear_tests;
