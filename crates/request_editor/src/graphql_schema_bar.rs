@@ -733,3 +733,7 @@ mod cache_key_tests;
 #[cfg(test)]
 #[path = "graphql_schema_bar_console_tests.rs"]
 mod console_tests;
+
+#[cfg(test)]
+#[path = "graphql_schema_bar_cache_url_tests.rs"]
+mod cache_url_tests;

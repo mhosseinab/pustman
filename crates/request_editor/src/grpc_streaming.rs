@@ -692,3 +692,7 @@ mod method_tests;
 #[cfg(test)]
 #[path = "grpc_streaming_batch_tests.rs"]
 mod batch_tests;
+
+#[cfg(test)]
+#[path = "grpc_streaming_missing_status_tests.rs"]
+mod missing_status_tests;

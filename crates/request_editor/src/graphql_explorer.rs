@@ -2580,3 +2580,7 @@ mod arguments_tests;
 #[cfg(test)]
 #[path = "graphql_explorer_value_box_keys_tests.rs"]
 mod value_box_keys_tests;
+
+#[cfg(test)]
+#[path = "graphql_explorer_search_types_tests.rs"]
+mod search_types_tests;

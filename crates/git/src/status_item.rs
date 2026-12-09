@@ -343,3 +343,7 @@ mod tooltip_tests;
 #[cfg(test)]
 #[path = "status_item_watch_tests.rs"]
 mod watch_tests;
+
+#[cfg(test)]
+#[path = "status_item_states_tests.rs"]
+mod states_tests;
