@@ -478,6 +478,7 @@ pub(crate) async fn exchange_on(
         body: RequestBody::Bytes(body.into_bytes()),
         settings,
         auth_header_names: Vec::new(),
+        auth_in_body: false,
     };
 
     let response = transport

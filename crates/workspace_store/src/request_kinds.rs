@@ -55,3 +55,7 @@ pub fn kind_for_file_name(name: &str) -> Option<RequestKind> {
 #[cfg(test)]
 #[path = "request_kinds_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "request_kinds_legacy_tests.rs"]
+mod legacy_tests;

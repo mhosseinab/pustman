@@ -267,3 +267,7 @@ mod tests;
 #[cfg(test)]
 #[path = "request_auth_whitespace_tests.rs"]
 mod whitespace_tests;
+
+#[cfg(test)]
+#[path = "request_auth_precedence_tests.rs"]
+mod precedence_tests;

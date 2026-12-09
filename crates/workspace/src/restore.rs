@@ -39,6 +39,10 @@ mod tests;
 mod atomic_tests;
 
 #[cfg(test)]
+#[path = "restore_close_flush_tests.rs"]
+mod close_flush_tests;
+
+#[cfg(test)]
 #[path = "restore_duplicate_tests.rs"]
 mod duplicate_tests;
 
@@ -59,6 +63,11 @@ pub const SAVE_DEBOUNCE: Duration = Duration::from_secs(2);
 const READ_FAILURE_MESSAGE: &str = "The saved tabs and layout could not be read";
 /// The one message a failed save shows; see [`READ_FAILURE_MESSAGE`].
 const WRITE_FAILURE_MESSAGE: &str = "The tabs and layout could not be saved";
+
+/// The closing flush's failure: the window stays open, and the next close goes ahead
+/// without the write, so a store that keeps refusing cannot hold the window open forever.
+const CLOSE_WRITE_FAILURE_MESSAGE: &str = "The tabs and layout could not be saved. \
+     Close the window again to close it without saving them.";
 
 /// How [`Restore`] recreates a tab's item: given the stored item id and the draft the
 /// item serialized, the caller's feature crate builds the item — or returns `None`, which
@@ -81,6 +90,12 @@ pub struct Restore {
     /// Each new one replaces the task, and dropping the old task cancels the write it had
     /// not started — one write per burst of changes.
     pending_save: Option<Task<()>>,
+    /// The closing flush, kept apart from `pending_save` so a debounced save or an
+    /// autosave tick that lands mid-close cannot replace it and strand the close.
+    close_flush: Option<Task<()>>,
+    /// The last closing flush failed and the user was told the next close discards.
+    /// A later write that lands clears it: the state is saved again.
+    close_write_failed: bool,
     /// The snapshot the last successful write stored — what "already saved" means for
     /// [`Self::start_write`]'s comparison. Only a write that landed sets it, so a write
     /// that failed or was cancelled is retried rather than skipped.
@@ -179,6 +194,8 @@ impl Restore {
             workspace: workspace.downgrade(),
             factory,
             pending_save: None,
+            close_flush: None,
+            close_write_failed: false,
             last_written: None,
             is_restoring: false,
             restore_landed: false,
@@ -386,7 +403,8 @@ impl Restore {
     /// runs on the background executor through [`Self::start_write`]; a failed one shows
     /// the fixed message and stays user-visible, never only logged.
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        if self.is_restoring {
+        // While the closing flush runs it is the write: it carries the latest state.
+        if self.is_restoring || self.close_flush.is_some() {
             return;
         }
         self.pending_save = Some(cx.spawn(async move |this, cx| {
@@ -417,7 +435,7 @@ impl Restore {
     /// a tick with nothing changed since the last write writes nothing, and
     /// a failed write shows the same fixed message as the debounced path.
     pub(crate) fn save_now(&mut self, cx: &mut Context<Self>) {
-        if self.is_restoring {
+        if self.is_restoring || self.close_flush.is_some() {
             return;
         }
         let Some(write) = self.start_write(cx) else {
@@ -442,21 +460,34 @@ impl Restore {
     /// title-bar Close control through [`crate::Workspace::close_window`].
     /// Returns whether the close can happen right away; `false` hands the close to the
     /// write, which has to land before the process exits behind the last closed window.
-    /// A write that fails keeps the window open with its unsaved drafts and the fixed
-    /// message, and the next close tries again — closing must never lose the drafts
-    /// silently.
+    /// A write that fails keeps the window open with its unsaved drafts and a message
+    /// that says the next close goes ahead without the write — closing must never lose
+    /// the drafts silently, and a store that keeps refusing must not trap the window.
     pub(crate) fn flush_on_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.restore_landed {
             // The saved set has not been read back yet — see `restore_landed`.
             return true;
         }
+        if self.close_flush.is_some() {
+            // A close is already flushing; it finishes the close when it lands.
+            return false;
+        }
+        if self.close_write_failed {
+            // The user was told the last closing write failed and that closing again
+            // closes without it.
+            return true;
+        }
         let Some(write) = self.start_write(cx) else {
             return true;
         };
-        self.pending_save = Some(cx.spawn_in(window, async move |this, cx| {
+        // The close write supersedes any pending save: it writes the newer state.
+        self.pending_save = None;
+        self.close_flush = Some(cx.spawn_in(window, async move |this, cx| {
             if let Err(_error) = write.await {
                 if let Err(_released) = this.update_in(cx, |restore, _window, cx| {
-                    restore.report(WRITE_FAILURE_MESSAGE, Severity::Error, cx);
+                    restore.close_flush = None;
+                    restore.close_write_failed = true;
+                    restore.report(CLOSE_WRITE_FAILURE_MESSAGE, Severity::Error, cx);
                 }) {
                     // Handled: the window is gone; no one is left to tell that the
                     // write failed.
@@ -495,8 +526,10 @@ impl Restore {
                 .spawn(async move { write_snapshot(&store, &workspace_id, &snapshot) })
                 .await;
             if result.is_ok()
-                && let Err(_released) =
-                    this.update(cx, |restore, _cx| restore.last_written = Some(written))
+                && let Err(_released) = this.update(cx, |restore, _cx| {
+                    restore.last_written = Some(written);
+                    restore.close_write_failed = false;
+                })
             {
                 // Handled: the workspace went away with its window right after the write
                 // landed; what is stored is what was written.

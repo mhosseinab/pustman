@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    Anchor, AnyElement, ClickEvent, Context, ElementId, FocusHandle, Focusable, MouseButton,
-    MouseUpEvent, ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement,
-    Styled, Task, Window, anchored, deferred, div,
+    Anchor, AnyElement, AnyWindowHandle, ClickEvent, Context, ElementId, FocusHandle, Focusable,
+    MouseButton, MouseUpEvent, ParentElement, Pixels, Point, Role, SharedString,
+    StatefulInteractiveElement, Styled, Task, Window, anchored, deferred, div,
 };
 use ui::prelude::*;
 use workspace_store::{ItemProblem, ItemProblemKind};
@@ -38,6 +38,9 @@ pub(crate) struct Problems {
     /// The details popover's focus: it answers Escape itself and hands focus back to
     /// the tree when it closes.
     focus_handle: FocusHandle,
+    /// The window the open popover is in, so a close that has no window at hand (a new
+    /// snapshot) can still hand the keyboard back to the tree.
+    window: Option<AnyWindowHandle>,
     marker_task: Option<Task<()>>,
 }
 
@@ -58,6 +61,7 @@ impl Problems {
             marker_lines: BTreeMap::new(),
             details: None,
             focus_handle: cx.focus_handle(),
+            window: None,
             marker_task: None,
         }
     }
@@ -213,16 +217,34 @@ impl CollectionsTree {
         let mut details = details;
         details.position = position;
         self.problems.details = Some(details);
+        self.problems.window = Some(window.window_handle());
         self.problems.focus_handle.focus(window, cx);
         cx.notify();
     }
 
-    /// Close the details popover without moving focus — the click that closed it chose
-    /// where the keyboard goes next.
+    /// Close the details popover. A click that closed it chose where the keyboard goes
+    /// next; when nothing did (a new snapshot closed it) and the popover still holds
+    /// focus, focus goes back to the tree instead of staying on an element that is gone.
     pub(crate) fn close_problem_details(&mut self, cx: &mut Context<Self>) {
-        if self.problems.details.take().is_some() {
-            cx.notify();
+        if self.problems.details.take().is_none() {
+            return;
         }
+        cx.notify();
+        let Some(window) = self.problems.window.take() else {
+            return;
+        };
+        let popover = self.problems.focus_handle.clone();
+        let tree = self.focus_handle(cx);
+        // Deferred: the click that may have closed it moves focus first.
+        cx.defer(move |cx| {
+            if let Err(_closed) = window.update(cx, |_root, window, cx| {
+                if popover.is_focused(window) {
+                    tree.focus(window, cx);
+                }
+            }) {
+                // Handled: the window closed; there is no focus left to restore.
+            }
+        });
     }
 
     /// Escape over the details popover: close it and hand focus back to the tree.
@@ -255,6 +277,10 @@ impl CollectionsTree {
                                     )))
                                     .debug_selector(|| String::from(DETAILS_SELECTOR))
                                     .role(Role::Dialog)
+                                    .aria_label(SharedString::from(format!(
+                                        "Problem in {}",
+                                        details.path
+                                    )))
                                     .track_focus(&self.problems.focus_handle)
                                     .focus_visible(|style| {
                                         style.border_color(cx.theme().colors().border_focused)
@@ -359,3 +385,7 @@ mod tests;
 #[cfg(test)]
 #[path = "problems_dismiss_tests.rs"]
 mod dismiss_tests;
+
+#[cfg(test)]
+#[path = "problems_focus_tests.rs"]
+mod focus_tests;

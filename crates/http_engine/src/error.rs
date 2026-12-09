@@ -170,6 +170,22 @@ impl TransportError {
         }
     }
 
+    /// Whether the server refused the handshake over the client certificate (mutual
+    /// TLS): a missing, unknown or unauthorised one. Turning verification off would not
+    /// help — it is the server rejecting us — so the fix points at the certificate.
+    pub fn is_client_certificate_rejection(&self) -> bool {
+        const ALERTS: [&str; 4] = [
+            "received fatal alert: CertificateRequired",
+            "received fatal alert: BadCertificate",
+            "received fatal alert: UnknownCA",
+            "received fatal alert: AccessDenied",
+        ];
+        match self {
+            TransportError::Tls { reason } => ALERTS.iter().any(|alert| reason.contains(alert)),
+            _ => false,
+        }
+    }
+
     /// What the user can do about it (PRD §8.6).
     pub fn suggested_fix(&self) -> &'static str {
         match self {
@@ -178,6 +194,9 @@ impl TransportError {
             }
             TransportError::Dns { .. } => "Check the host name, VPN, or proxy settings.",
             TransportError::Connect { .. } => "Is the server running?",
+            TransportError::Tls { .. } if self.is_client_certificate_rejection() => {
+                "Check the client certificate for this host in network settings."
+            }
             TransportError::Tls { .. } => {
                 "Add a CA certificate or disable verification for this request."
             }
@@ -219,3 +238,11 @@ mod sentence_case_tests;
 #[cfg(test)]
 #[path = "error_url_display_tests.rs"]
 mod url_display_tests;
+
+#[cfg(test)]
+#[path = "error_client_certificate_tests.rs"]
+mod client_certificate_tests;
+
+#[cfg(test)]
+#[path = "error_display_redaction_tests.rs"]
+mod display_redaction_tests;

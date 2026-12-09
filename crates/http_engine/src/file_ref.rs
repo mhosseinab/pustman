@@ -127,3 +127,7 @@ mod tests;
 #[cfg(test)]
 #[path = "file_ref_confirm_tests.rs"]
 mod confirm_tests;
+
+#[cfg(test)]
+#[path = "file_ref_outside_root_tests.rs"]
+mod outside_root_tests;

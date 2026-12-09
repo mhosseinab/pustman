@@ -409,7 +409,7 @@ impl Command {
             Self::Fetch => "Fetch",
             Self::Pull => "Pull",
             Self::Push => "Push",
-            Self::SwitchBranch => "Switching branch",
+            Self::SwitchBranch => "Switch branch",
             Self::Init => "git init",
         }
     }
@@ -431,7 +431,12 @@ pub(crate) fn failure_message(command: Command, error: &GitError) -> String {
         GitError::Run { reason } | GitError::Unreadable { reason } => reason.clone(),
         GitError::NeedsMerge { .. } => error.to_string(),
     };
-    format!("{} failed: {reason}", command.verb())
+    match command {
+        // "Switching branch failed" reads as a status, not an outcome; say what did
+        // not happen.
+        Command::SwitchBranch => format!("Couldn't switch branches: {reason}"),
+        command => format!("{} failed: {reason}", command.verb()),
+    }
 }
 
 /// Marks the list's key bindings as installed.
@@ -1870,6 +1875,10 @@ fn toggle_panel(_: &TogglePanel, cx: &mut App) {
         }
     });
 }
+
+#[cfg(test)]
+#[path = "panel_failure_message_tests.rs"]
+mod failure_message_tests;
 
 #[cfg(test)]
 #[path = "panel_remote_listing_tests.rs"]

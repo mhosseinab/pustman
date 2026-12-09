@@ -120,6 +120,9 @@ pub const GRPC_USE_EXAMPLE_SELECTOR: &str = "grpc-use-example";
 /// The debug selector of the Invoke button.
 pub const GRPC_INVOKE_SELECTOR: &str = "grpc-invoke";
 
+/// Test hook: the empty message editor's hint.
+pub const GRPC_MESSAGE_HINT_SELECTOR: &str = "grpc-message-hint";
+
 /// Test hook: the "Plaintext" flag beside Invoke while the call goes without TLS.
 pub const GRPC_PLAINTEXT_FLAG_SELECTOR: &str = "grpc-plaintext-flag";
 
@@ -575,6 +578,8 @@ impl GrpcEditor {
                 .with_line_numbers(true)
                 .with_content_font()
                 .with_placeholder(MESSAGE_HINT)
+                // An empty editor shows a hint, not a numbered first line.
+                .with_host_empty_state()
         });
         message_input.update(cx, |area, cx| area.set_text(&request.message, cx));
         message_input.read(cx).focus_handle(cx).tab_stop(true);
@@ -1952,7 +1957,11 @@ impl GrpcEditor {
                             .border_1()
                             .border_color(colors.border)
                             .rounded_sm()
-                            .child(self.message_input.clone()),
+                            .relative()
+                            .child(self.message_input.clone())
+                            .when(self.draft.message.is_empty(), |frame| {
+                                frame.child(render_message_hint(cx))
+                            }),
                     )
                     .children(definition_panel),
             )
@@ -2028,6 +2037,23 @@ impl GrpcEditor {
             .into_any_element()
     }
 }
+/// The empty message editor's hint, in the UI font: it is not the message's first line.
+/// It takes no clicks, so a click still lands in the editor under it.
+fn render_message_hint(cx: &App) -> impl IntoElement {
+    div()
+        .debug_selector(|| GRPC_MESSAGE_HINT_SELECTOR.to_string())
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .p(DynamicSpacing::Base08.rems(cx))
+        .child(
+            Label::new(SharedString::new_static(MESSAGE_HINT))
+                .size(LabelSize::Small)
+                .color(Color::Placeholder),
+        )
+}
+
 /// A status line: an error icon and a message that wraps.
 fn error_row(selector: &'static str, message: SharedString, cx: &App) -> AnyElement {
     h_flex()
@@ -2347,3 +2373,7 @@ mod plaintext_flag_tests;
 #[cfg(test)]
 #[path = "grpc_example_confirm_tests.rs"]
 mod example_confirm_tests;
+
+#[cfg(test)]
+#[path = "grpc_message_hint_tests.rs"]
+mod message_hint_tests;

@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 use api_model::SecretValues;
 use gpui::{
-    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
+    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Role,
     Subscription, Task, WeakEntity, Window,
 };
 use pustman_actions::console::ExportHar;
@@ -444,6 +444,7 @@ impl Render for HarExportDialog {
             .id("har-export-dialog")
             .key_context(HAR_EXPORT_CONTEXT)
             .track_focus(&self.focus_handle)
+            .role(Role::Dialog)
             .aria_label(SharedString::new_static(TITLE))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::confirm_from_scope))
@@ -552,3 +553,7 @@ mod tests;
 #[cfg(test)]
 #[path = "har_export_dialog_path_tests.rs"]
 mod path_tests;
+
+#[cfg(test)]
+#[path = "har_export_dialog_role_tests.rs"]
+mod role_tests;

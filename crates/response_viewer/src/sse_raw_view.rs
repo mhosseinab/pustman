@@ -141,6 +141,12 @@ impl RawLine {
 }
 
 /// `snapshot`'s bytes as lines: LF ends a line; a trailing LF opens no empty last line.
+///
+/// Once the ring has dropped its front, the bytes before the first LF are the tail of a
+/// line whose start is gone: they are left out, so no line reads a mid-line byte as its
+/// first (a `:` would pass for a comment) and the first shown line keeps its offset —
+/// its element id — while later drops cut further into the cut line. The banner already
+/// says earlier output is missing.
 pub fn raw_lines(snapshot: &RawSnapshot) -> Vec<RawLine> {
     let bytes = snapshot.bytes.as_slice();
     let offset = |start: usize| {
@@ -150,7 +156,20 @@ pub fn raw_lines(snapshot: &RawSnapshot) -> Vec<RawLine> {
     };
     let mut lines = Vec::new();
     let mut start = 0usize;
-    for (index, &byte) in bytes.iter().enumerate() {
+    if snapshot.is_truncated() {
+        match bytes.iter().position(|&byte| byte == b'\n') {
+            Some(first_end) => start = first_end + 1,
+            // No line start at all in the ring: everything held is one cut line. It is
+            // shown, never as a comment: its first byte is not the line's.
+            None => {
+                let mut line = RawLine::new(snapshot.dropped, bytes);
+                line.is_comment = false;
+                lines.push(line);
+                return lines;
+            }
+        }
+    }
+    for (index, &byte) in bytes.iter().enumerate().skip(start) {
         if byte == b'\n' {
             let line = bytes.get(start..index).unwrap_or_default();
             lines.push(RawLine::new(offset(start), line));
@@ -592,3 +611,11 @@ mod tests;
 #[cfg(test)]
 #[path = "sse_raw_view_banner_tests.rs"]
 mod banner_tests;
+
+#[cfg(test)]
+#[path = "sse_raw_view_partial_tests.rs"]
+mod partial_tests;
+
+#[cfg(test)]
+#[path = "sse_raw_view_fit_tests.rs"]
+mod fit_tests;

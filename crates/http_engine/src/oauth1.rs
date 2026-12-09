@@ -211,6 +211,7 @@ pub fn sign(
             let mut body = form_body.unwrap_or_default();
             append_encoded(&mut body, &oauth_params);
             request.body = RequestBody::Bytes(body.into_bytes());
+            request.auth_in_body = true;
             None
         }
     };

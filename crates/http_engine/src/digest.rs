@@ -245,3 +245,7 @@ mod tests;
 #[cfg(test)]
 #[path = "digest_test_support.rs"]
 pub(crate) mod digest_test_support;
+
+#[cfg(test)]
+#[path = "digest_challenge_parsing_tests.rs"]
+mod challenge_parsing_tests;
