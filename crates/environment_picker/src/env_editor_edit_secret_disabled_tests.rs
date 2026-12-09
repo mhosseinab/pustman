@@ -151,9 +151,7 @@ fn test_edit_secret_on_a_disabled_row_says_the_send_resolves_it_elsewhere(cx: &m
     assert!(
         shown(
             cx,
-            toast_message_selector(
-                "This secret is disabled in Staging, so a send takes its value from the collection or Globals instead — enable it here, or set it there."
-            )
+            toast_message_selector("Disabled in Staging: enable it to send it.")
         ),
         "the warning names the scope the row is disabled in"
     );

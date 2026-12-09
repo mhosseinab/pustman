@@ -2391,9 +2391,8 @@ impl Aim {
                 });
                 // Only a name nothing resolves is added, so a disabled row it lands on
                 // is the reason it does not resolve: a value typed there is skipped too.
-                // Short enough for one toast line: a toast truncates and soon goes.
                 if let Some(scope) = disabled_in(editor, name, cx) {
-                    let message = format!("Disabled in {scope}: enable it to send it.");
+                    let message = disabled_row_message(&scope);
                     workspace.show_toast(message, Severity::Warning, None, cx);
                 }
             }
@@ -2595,6 +2594,12 @@ fn open_editor(aim: Aim, cx: &mut App) {
     });
 }
 
+/// The warning for a value typed into a row a send skips because it is disabled.
+/// Short enough for one toast line: a toast truncates and soon goes.
+fn disabled_row_message(scope: &str) -> String {
+    format!("Disabled in {scope}: enable it to send it.")
+}
+
 /// The scope `editor` edits, when its row for `name` is disabled there.
 fn disabled_in(editor: &Entity<EnvEditor>, name: &str, cx: &App) -> Option<String> {
     let editor = editor.read(cx);
@@ -2627,9 +2632,7 @@ fn aim_at_secret(
     // A disabled row is skipped when the send resolves the name, so the value typed here
     // is not the one a send uses: say where it comes from instead.
     if let Some(scope) = disabled_in(editor, name, cx) {
-        let message = format!(
-            "This secret is disabled in {scope}, so a send takes its value from the collection or Globals instead — enable it here, or set it there."
-        );
+        let message = disabled_row_message(&scope);
         workspace.show_toast(message, Severity::Warning, None, cx);
     }
 }
