@@ -45,6 +45,15 @@ impl SecretStore for KeyringStore {
             Err(error) => Err(map_error(key, error)),
         }
     }
+
+    fn remove(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        let entry = entry_for(key)?;
+        match entry.delete_credential() {
+            Ok(()) => Ok(true),
+            Err(keyring::Error::NoEntry) => Ok(false),
+            Err(error) => Err(map_error(key, error)),
+        }
+    }
 }
 
 fn entry_for(key: &SecretKey) -> Result<Entry, SecretError> {

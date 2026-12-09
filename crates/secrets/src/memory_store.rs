@@ -59,8 +59,16 @@ impl SecretStore for MemorySecretStore {
         self.entries().remove(&key.account());
         Ok(())
     }
+
+    fn remove(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        Ok(self.entries().remove(&key.account()).is_some())
+    }
 }
 
 #[cfg(test)]
 #[path = "memory_store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "memory_store_remove_tests.rs"]
+mod remove_tests;

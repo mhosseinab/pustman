@@ -882,6 +882,12 @@ impl SecretStore for TrackedKeychain {
         self.note(key, false);
         Ok(())
     }
+
+    fn remove(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        let removed = self.inner.remove(key)?;
+        self.note(key, false);
+        Ok(removed)
+    }
 }
 
 /// The app-wide wire: the editors it pushes scopes into and the open workspace's scopes.

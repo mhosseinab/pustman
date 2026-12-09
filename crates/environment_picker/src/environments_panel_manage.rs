@@ -700,12 +700,7 @@ fn remove_secret(
     scope_id: &str,
     variable_key: &str,
 ) -> Result<bool, SecretError> {
-    let key = SecretKey::new(workspace_id, scope_id, variable_key)?;
-    if let Err(SecretError::NotFound { .. }) = store.get(&key) {
-        return Ok(false);
-    }
-    store.delete(&key)?;
-    Ok(true)
+    store.remove(&SecretKey::new(workspace_id, scope_id, variable_key)?)
 }
 
 /// Remove every local value stored for this workspace under `scope_id`.

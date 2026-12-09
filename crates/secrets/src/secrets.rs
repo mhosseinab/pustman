@@ -79,6 +79,24 @@ pub trait SecretStore: Send + Sync {
     ///
     /// [`SecretError::BackendUnavailable`] when the keychain cannot be reached.
     fn delete(&self, key: &SecretKey) -> Result<(), SecretError>;
+
+    /// Remove the secret stored under `key`, answering whether there was one.
+    ///
+    /// Stores that can tell from the removal itself override this, so counting removed
+    /// entries never reads a secret value (a keychain read can prompt the user, macOS).
+    ///
+    /// # Errors
+    ///
+    /// [`SecretError::BackendUnavailable`] when the keychain cannot be reached.
+    fn remove(&self, key: &SecretKey) -> Result<bool, SecretError> {
+        match self.get(key) {
+            Err(SecretError::NotFound { .. }) => Ok(false),
+            _ => {
+                self.delete(key)?;
+                Ok(true)
+            }
+        }
+    }
 }
 
 /// Why a secret operation failed.
