@@ -289,7 +289,7 @@ impl fmt::Debug for HttpRequest {
 // are cloned per edit rather than per frame, so boxing would cost more in call sites than it
 // saves here.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum Request {
     Http(HttpRequest),
     GraphQl(GraphQlRequest),
@@ -299,6 +299,30 @@ pub enum Request {
     /// A request kind we do not model yet (MQTT, …), or a known kind whose fields do not
     /// decode, preserved verbatim so an export never drops it.
     Unsupported(serde_json::Value),
+}
+
+/// A raw kind prints its tag and its top-level keys only: it is kept verbatim, so its values
+/// can hold a credential the model never parsed.
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Request::Http(request) => f.debug_tuple("Http").field(request).finish(),
+            Request::GraphQl(request) => f.debug_tuple("GraphQl").field(request).finish(),
+            Request::WebSocket(request) => f.debug_tuple("WebSocket").field(request).finish(),
+            Request::SocketIo(request) => f.debug_tuple("SocketIo").field(request).finish(),
+            Request::Grpc(request) => f.debug_tuple("Grpc").field(request).finish(),
+            Request::Unsupported(raw) => {
+                let keys = raw
+                    .as_object()
+                    .map(|object| object.keys().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                f.debug_struct("Unsupported")
+                    .field("type", &self.type_tag())
+                    .field("keys", &keys)
+                    .finish()
+            }
+        }
+    }
 }
 
 impl Request {

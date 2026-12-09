@@ -50,6 +50,10 @@ mod window_tests;
 mod extended_auth_tests;
 
 #[cfg(test)]
+#[path = "history_cancel_redaction_tests.rs"]
+mod cancel_redaction_tests;
+
+#[cfg(test)]
 #[path = "history_cancel_summary_tests.rs"]
 mod cancel_summary_tests;
 
@@ -172,6 +176,7 @@ impl HistoryRecorder {
             request_json,
             created_at: OffsetDateTime::now_utc(),
             recorded: Mutex::new(false),
+            redacted_for_cancel: Mutex::new(None),
         }))
     }
 }
@@ -250,6 +255,7 @@ impl HistoryRecorder {
                 request_json,
                 created_at: OffsetDateTime::now_utc(),
                 recorded: Mutex::new(false),
+                redacted_for_cancel: Mutex::new(None),
             },
             state: Mutex::new(SessionRowState::default()),
         }))
@@ -361,9 +367,39 @@ pub struct HistoryDraft {
     request_json: Value,
     created_at: OffsetDateTime,
     recorded: Mutex<bool>,
+    /// The row a cancellation writes once the send has substituted secrets: method, target
+    /// and request redacted with them ([`Self::note_secrets_used`]). `None` until then, and
+    /// the fields above are the row.
+    redacted_for_cancel: Mutex<Option<CancelledParts>>,
+}
+
+/// The method, target and request a cancelled send's row stores.
+struct CancelledParts {
+    method: String,
+    target: String,
+    request_json: Value,
 }
 
 impl HistoryDraft {
+    /// Redact the cancelled row with the secrets the send has substituted so far, so a
+    /// cancellation masks what [`Self::record_response`] and [`Self::record_error`] would
+    /// have masked. Called as the send learns them; the latest call wins.
+    pub fn note_secrets_used(&self, request: &HttpRequest, secrets_used: &SecretValues) {
+        let Some((target, request_json)) = redacted_parts(request, secrets_used) else {
+            log::error!("the history row could not be built");
+            return;
+        };
+        let parts = CancelledParts {
+            method: redact_text(&self.method, secrets_used),
+            target,
+            request_json,
+        };
+        match self.redacted_for_cancel.lock() {
+            Ok(mut slot) => *slot = Some(parts),
+            Err(_) => log::error!("the history row could not be built"),
+        }
+    }
+
     /// Row for a send that got its response. Runs inside the send's background work,
     /// before the outcome goes to the caller: the caller's task resolves only once the
     /// row is written. Never fails the send — a failed write logs one fixed message and
@@ -425,16 +461,26 @@ impl HistoryDraft {
     /// Row for a send that was cancelled before it finished. The send's task was dropped,
     /// so it can write no row of its own and this runs on a detached background task.
     pub fn record_cancelled(&self) {
+        let noted = self
+            .redacted_for_cancel
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        let parts = noted.unwrap_or_else(|| CancelledParts {
+            method: self.method.clone(),
+            target: self.target.clone(),
+            request_json: self.request_json.clone(),
+        });
         self.write(HistoryEntry {
             id: None,
             workspace_id: self.recorder.workspace_id.clone(),
             created_at: self.created_at,
             protocol: self.protocol.to_owned(),
-            method: self.method.clone(),
-            target: self.target.clone(),
+            method: parts.method,
+            target: parts.target,
             status: None,
             duration_ms: None,
-            request_json: self.request_json.clone(),
+            request_json: parts.request_json,
             response_summary_json: Some(cancelled_summary()),
             response_body_prefix: None,
         });
