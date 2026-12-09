@@ -1132,16 +1132,7 @@ impl SocketIoEditor {
 
     fn render_status(&self, cx: &mut Context<Self>) -> AnyElement {
         let text = self.state.text();
-        let (icon, color) = match &self.state {
-            ConnectionState::Connecting => (IconName::LoaderCircle, Color::Accent),
-            ConnectionState::Connected { .. } => (IconName::CircleCheck, Color::Success),
-            ConnectionState::Failed
-            | ConnectionState::Closed {
-                initiator: CloseInitiator::Lost,
-                ..
-            } => (IconName::CircleAlert, Color::Warning),
-            _ => (IconName::CircleCheck, Color::Muted),
-        };
+        let (icon, color) = status_icon(&self.state);
         let text_selector = format!("{SOCKETIO_STATUS_SELECTOR}-{text}");
         let label = SharedString::from(text);
         h_flex()
@@ -1740,3 +1731,22 @@ impl VariableLineHost for SocketIoEditor {
         }
     }
 }
+
+/// The status line's icon: a session that failed, was lost or was refused its upgrade
+/// warns; a normal close is a muted check.
+fn status_icon(state: &ConnectionState) -> (IconName, Color) {
+    match state {
+        ConnectionState::Connecting => (IconName::LoaderCircle, Color::Accent),
+        ConnectionState::Connected { .. } => (IconName::CircleCheck, Color::Success),
+        ConnectionState::Failed
+        | ConnectionState::Closed {
+            initiator: CloseInitiator::Lost | CloseInitiator::Refused,
+            ..
+        } => (IconName::CircleAlert, Color::Warning),
+        _ => (IconName::CircleCheck, Color::Muted),
+    }
+}
+
+#[cfg(test)]
+#[path = "socketio_status_icon_tests.rs"]
+mod status_icon_tests;

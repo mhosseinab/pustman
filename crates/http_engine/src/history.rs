@@ -49,6 +49,10 @@ mod window_tests;
 #[path = "history_extended_auth_tests.rs"]
 mod extended_auth_tests;
 
+#[cfg(test)]
+#[path = "history_cancel_summary_tests.rs"]
+mod cancel_summary_tests;
+
 /// How much of a response body one history row keeps (REQ-HIST-02's default). Making it
 /// configurable — and `0` disabling storage — is settings work, not this module's.
 pub const HISTORY_BODY_LIMIT: usize = 1024 * 1024;
@@ -413,7 +417,7 @@ impl HistoryDraft {
             status: None,
             duration_ms: None,
             request_json,
-            response_summary_json: Some(json!({ "error": error_kind(error) })),
+            response_summary_json: Some(error_summary(error)),
             response_body_prefix: None,
         });
     }
@@ -431,7 +435,7 @@ impl HistoryDraft {
             status: None,
             duration_ms: None,
             request_json: self.request_json.clone(),
-            response_summary_json: Some(json!({ "cancelled": true })),
+            response_summary_json: Some(cancelled_summary()),
             response_body_prefix: None,
         });
     }
@@ -872,6 +876,21 @@ fn without_incomplete_utf8_tail(bytes: &[u8]) -> &[u8] {
             // A definite invalid subpart stays lossy; scan what follows it.
             Some(length) => scanned += error.valid_up_to() + length,
         }
+    }
+}
+
+/// The summary every cancelled send stores, however it was cancelled: the client's
+/// cancel hook or a transport that reported the cancel as an error. One shape keeps the
+/// History panel naming both "Cancelled".
+fn cancelled_summary() -> Value {
+    json!({ "cancelled": true })
+}
+
+/// The summary a failed send stores: the error's fixed kind, or the cancelled marker.
+fn error_summary(error: &PipelineError) -> Value {
+    match error {
+        PipelineError::Transport(TransportError::Cancelled) => cancelled_summary(),
+        error => json!({ "error": error_kind(error) }),
     }
 }
 

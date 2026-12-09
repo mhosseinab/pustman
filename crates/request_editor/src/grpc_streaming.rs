@@ -80,6 +80,9 @@ pub(super) struct GrpcStream {
     log: Entity<SessionLog>,
     phase: StreamPhase,
     kind: MethodKind,
+    /// The `service/method` the call was made for: an Ended status names it once the
+    /// tab's method changed, so the status isn't read as the new method's.
+    method: Option<(String, String)>,
     handle: Option<Arc<GrpcStreamHandle>>,
     /// The session; dropping it cancels the call.
     task: Option<Task<()>>,
@@ -100,6 +103,7 @@ impl GrpcStream {
             log,
             phase: StreamPhase::Idle,
             kind: MethodKind::Unary,
+            method: None,
             handle: None,
             task: None,
             recording: None,
@@ -182,6 +186,7 @@ impl GrpcEditor {
         // Dropping the old events deletes their spill files: file IO.
         cx.background_spawn(async move { drop(cleared) }).detach();
         self.stream.kind = method.kind;
+        self.stream.method = Some((method.service.clone(), method.method.clone()));
         self.stream.phase = StreamPhase::Starting;
         self.stream.handle = None;
         self.stream.recording = None;
@@ -561,29 +566,38 @@ impl GrpcEditor {
         )
     }
 
+    /// The method of the last streaming call when the tab has since moved to another
+    /// method, as `service/method`.
+    pub fn stream_method_if_changed(&self) -> Option<String> {
+        let (service, method) = self.stream.method.as_ref()?;
+        (*service != self.draft.service || *method != self.draft.method)
+            .then(|| format!("{service}/{method}"))
+    }
+
+    /// The stream status line's text.
+    pub fn stream_status_text(&self) -> String {
+        match &self.stream.phase {
+            StreamPhase::Idle => String::from("Invoke to start the stream."),
+            StreamPhase::Starting => String::from("Connecting…"),
+            StreamPhase::Open { half_closed: false } => String::from("Streaming"),
+            StreamPhase::Open { half_closed: true } => {
+                String::from("Request stream ended · waiting for the server")
+            }
+            StreamPhase::Ended(status) => match self.stream_method_if_changed() {
+                Some(method) => format!("{method} · Status: {}", status_text(status)),
+                None => format!("Status: {}", status_text(status)),
+            },
+            StreamPhase::Failed => String::from("The call ended without a status"),
+        }
+    }
+
     /// The response pane of a streaming method: the status line over the Message log.
     pub(super) fn render_stream_pane(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (text, color, icon): (String, Color, IconName) = match &self.stream.phase {
-            StreamPhase::Idle => (
-                String::from("Invoke to start the stream."),
-                Color::Muted,
-                IconName::Play,
-            ),
-            StreamPhase::Starting => (
-                String::from("Connecting…"),
-                Color::Muted,
-                IconName::LoaderCircle,
-            ),
-            StreamPhase::Open { half_closed: false } => {
-                (String::from("Streaming"), Color::Success, IconName::Circle)
-            }
-            StreamPhase::Open { half_closed: true } => (
-                String::from("Request stream ended · waiting for the server"),
-                Color::Success,
-                IconName::Circle,
-            ),
+        let (color, icon) = match &self.stream.phase {
+            StreamPhase::Idle => (Color::Muted, IconName::Play),
+            StreamPhase::Starting => (Color::Muted, IconName::LoaderCircle),
+            StreamPhase::Open { .. } => (Color::Success, IconName::Circle),
             StreamPhase::Ended(status) => (
-                format!("Status: {}", status_text(status)),
                 if status.code == 0 {
                     Color::Success
                 } else {
@@ -595,13 +609,9 @@ impl GrpcEditor {
                     IconName::TriangleAlert
                 },
             ),
-            StreamPhase::Failed => (
-                String::from("The call ended without a status"),
-                Color::Error,
-                IconName::TriangleAlert,
-            ),
+            StreamPhase::Failed => (Color::Error, IconName::TriangleAlert),
         };
-        let text = SharedString::from(text);
+        let text = SharedString::from(self.stream_status_text());
         v_flex()
             .size_full()
             .min_h_0()
@@ -646,3 +656,7 @@ fn update(
 #[cfg(test)]
 #[path = "grpc_streaming_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "grpc_streaming_method_tests.rs"]
+mod method_tests;
