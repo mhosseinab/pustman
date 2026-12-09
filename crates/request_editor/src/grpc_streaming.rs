@@ -251,7 +251,6 @@ impl GrpcEditor {
                 Err(_) => return,
             };
             let handle = Arc::new(handle);
-            let mut closed = false;
             update(&this, cx, |editor, cx| {
                 editor.stream.handle = Some(handle);
                 // Sending may start before the server answers: a client stream's
@@ -278,7 +277,7 @@ impl GrpcEditor {
                 update(&this, cx, |editor, cx| {
                     editor.record_stream_events(&batch, cx)
                 });
-                closed = matches!(batch.last(), Some(SessionEvent::Closed { .. }));
+                let closed = matches!(batch.last(), Some(SessionEvent::Closed { .. }));
                 let error = batch.iter().rev().find_map(|event| match event {
                     SessionEvent::Error(error) => Some(error.message.clone()),
                     _ => None,
@@ -307,10 +306,6 @@ impl GrpcEditor {
                 if closed {
                     break;
                 }
-            }
-            if !closed {
-                // The events ran out without a status: the call failed.
-                update(&this, cx, |editor, cx| editor.stream_ended(None, cx));
             }
         }));
         cx.notify();
