@@ -51,6 +51,17 @@ pub mod workspace {
     );
 }
 
+/// Window chrome: commands about the window itself rather than what it shows.
+pub mod window {
+    gpui::actions!(
+        window,
+        [
+            /// Closes the window, asking about unsaved changes first.
+            CloseWindow,
+        ]
+    );
+}
+
 /// Bulk tab closing: the tab context menu's "close" variants, run on the active tab from
 /// the command palette and on the right-clicked tab from its menu. Each goes through the
 /// same per-tab close path as `workspace::CloseTab`.

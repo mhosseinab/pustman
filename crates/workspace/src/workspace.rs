@@ -60,16 +60,10 @@ use ui::prelude::*;
 /// workspace-level commands (ToggleSidebar, ToggleConsole, …) against it.
 pub const WORKSPACE_CONTEXT: &str = "Workspace";
 
-// Window-chrome commands the shell answers itself. `CloseWindow` is dispatched by the
-// title-bar Close control (`title_bar`), so every close — the platform's and the app's
-// own — lands on `Workspace::close_window` and its save-then-close flush.
-gpui::actions!(
-    workspace,
-    [
-        /// Closes the window.
-        CloseWindow,
-    ]
-);
+// `CloseWindow` is also dispatched by the title-bar Close control (`title_bar`), so every
+// close — the platform's and the app's own — lands on `Workspace::close_window` and its
+// save-then-close flush.
+pub use pustman_actions::window::CloseWindow;
 
 /// The window shell (PRD §3): docks at the left and bottom edges, the center pane
 /// between them, and the status bar along the bottom.
