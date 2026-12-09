@@ -618,15 +618,25 @@ mod reqwest_transport {
         Ok(())
     }
 
-    /// A port nothing listens on: a socket bound to it that never listens. Held for the
-    /// test's lifetime, it keeps any other test or process from taking the port, while a
-    /// connect to it is still refused.
-    fn port_with_no_listener() -> (tokio::net::TcpSocket, u16) {
+    /// A port nothing listens on. On Linux a socket bound to it that never listens is held
+    /// for the test's lifetime, so no other test can take the port while a connect to it is
+    /// still refused. macOS and Windows drop connects to a bound, non-listening port instead
+    /// of refusing them, so there the port is released before the connect.
+    #[cfg(target_os = "linux")]
+    fn port_with_no_listener() -> (Option<tokio::net::TcpSocket>, u16) {
         let socket = tokio::net::TcpSocket::new_v4().expect("a TCP socket");
         socket
             .bind("127.0.0.1:0".parse().expect("a loopback address"))
             .expect("bind a loopback port");
         let port = socket.local_addr().expect("the bound address").port();
-        (socket, port)
+        (Some(socket), port)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn port_with_no_listener() -> (Option<tokio::net::TcpSocket>, u16) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+        let port = listener.local_addr().expect("the bound address").port();
+        drop(listener);
+        (None, port)
     }
 }
