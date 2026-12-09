@@ -66,6 +66,10 @@ use crate::recent_workspaces::{decode_recent_path, encode_recent_path};
 mod tests;
 
 #[cfg(test)]
+#[path = "workspace_open_refusal_tests.rs"]
+mod refusal_tests;
+
+#[cfg(test)]
 #[path = "workspace_open_prune_tests.rs"]
 mod prune_tests;
 
