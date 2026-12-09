@@ -242,10 +242,20 @@ fn is_signature_field(name: &str) -> bool {
         .any(|field| name.eq_ignore_ascii_case(field))
 }
 
+/// The services that sign the path as S3 does: S3 itself, S3 Object Lambda, and S3
+/// Express One Zone (`s3express`), whose directory-bucket keys follow S3's path rules.
+/// `s3express`'s own session credentials (`CreateSession`) are not fetched here: give
+/// them as the access key, secret key and session token.
 fn is_s3(service: &str) -> bool {
-    service.eq_ignore_ascii_case("s3")
+    ["s3", "s3-object-lambda", "s3express"]
+        .iter()
+        .any(|name| service.eq_ignore_ascii_case(name))
 }
 
 #[cfg(test)]
 #[path = "sigv4_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sigv4_s3_services_tests.rs"]
+mod s3_services_tests;
