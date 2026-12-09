@@ -102,6 +102,12 @@ impl StatusLine {
     pub fn set_body_size(&mut self, body_size: u64) {
         self.size_text = format_size(Some(body_size)).into();
     }
+
+    /// The exchange's duration, fed back when it is known only after the response
+    /// arrived: an event stream's lasts until it closes.
+    pub fn set_total(&mut self, total: Duration) {
+        self.time_text = format_duration(Some(total)).into();
+    }
 }
 
 impl RenderOnce for StatusLine {

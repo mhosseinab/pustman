@@ -116,6 +116,17 @@ pub async fn item_diff(
     let Some(old) = old_side(root, path, base).await? else {
         return Ok(None);
     };
+    // A working copy too large to diff is not read at all; its size says enough.
+    if let Ok(metadata) = smol::fs::metadata(root.join(path)).await
+        && metadata.len() > MAX_DIFF_BYTES as u64
+    {
+        return Ok(Some(skipped(
+            path.to_path_buf(),
+            old.is_some(),
+            true,
+            too_large_reason(),
+        )));
+    }
     let new = match smol::fs::read(root.join(path)).await {
         Ok(bytes) => Some(bytes),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
@@ -179,12 +190,53 @@ async fn old_side(
     Err(GitError::Run { reason })
 }
 
+/// The largest side the diff reads: item files are a few kilobytes, and the text diff
+/// grows with the product of both sides' lengths.
+const MAX_DIFF_BYTES: usize = 1024 * 1024;
+
+fn too_large_reason() -> String {
+    format!(
+        "the file is larger than {} MB",
+        MAX_DIFF_BYTES / (1024 * 1024)
+    )
+}
+
+/// An item diff that shows no lines, only why: a side too large or binary.
+fn skipped(path: PathBuf, has_old: bool, has_new: bool, reason: String) -> ItemDiff {
+    ItemDiff {
+        path,
+        has_old,
+        has_new,
+        content: DiffContent::Raw {
+            lines: Vec::new(),
+            error: reason,
+        },
+    }
+}
+
+/// Why a side cannot be diffed as text, if it cannot: over [`MAX_DIFF_BYTES`], or binary
+/// (a NUL byte, git's own test), which a lossy UTF-8 text diff would only garble.
+fn undiffable(old: Option<&[u8]>, new: Option<&[u8]>) -> Option<String> {
+    let sides = [old, new];
+    let sides = sides.iter().flatten();
+    if sides.clone().any(|bytes| bytes.len() > MAX_DIFF_BYTES) {
+        Some(too_large_reason())
+    } else if sides.clone().any(|bytes| bytes.contains(&0)) {
+        Some("the file is binary".to_owned())
+    } else {
+        None
+    }
+}
+
 fn diff_sides(
     path: PathBuf,
     old: Option<&[u8]>,
     new: Option<&[u8]>,
     secrets: &SecretValues,
 ) -> ItemDiff {
+    if let Some(reason) = undiffable(old, new) {
+        return skipped(path, old.is_some(), new.is_some(), reason);
+    }
     let parsed_old = old.map(serde_json::from_slice::<Request>).transpose();
     let parsed_new = new.map(serde_json::from_slice::<Request>).transpose();
     let content = match (parsed_old, parsed_new) {
@@ -483,3 +535,7 @@ mod tests;
 #[cfg(test)]
 #[path = "item_diff_raw_tests.rs"]
 mod raw_tests;
+
+#[cfg(test)]
+#[path = "item_diff_size_tests.rs"]
+mod size_tests;
