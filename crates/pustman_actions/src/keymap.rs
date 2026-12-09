@@ -222,3 +222,7 @@ mod duplicate_tests;
 #[cfg(test)]
 #[path = "keymap_close_window_tests.rs"]
 mod close_window_tests;
+
+#[cfg(test)]
+#[path = "keymap_open_recent_tests.rs"]
+mod open_recent_tests;
