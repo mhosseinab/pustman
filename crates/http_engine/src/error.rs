@@ -215,8 +215,10 @@ impl TransportError {
             TransportError::FileOutsideWorkspace { .. } => {
                 "Send again and confirm the file, or pick it again in the body editor."
             }
+            // The secret may live in globals or the collection, not only the active
+            // environment; the HTTP error panel puts a "Set <name>" button right below.
             TransportError::UnresolvedSecret { .. } => {
-                "Set a local value in the active environment."
+                "Enter its value in the environment editor, in the scope that defines it."
             }
             TransportError::Cancelled => "Send the request again when you are ready.",
         }
