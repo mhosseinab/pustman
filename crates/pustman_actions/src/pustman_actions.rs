@@ -75,6 +75,9 @@ pub mod tabs {
             CloseTabsToTheRight,
             /// Closes every tab.
             CloseAllTabs,
+            /// Pins the active tab, or unpins it if it is pinned. A pinned tab sorts first
+            /// and is never closed by the close commands.
+            TogglePinTab,
         ]
     );
 }

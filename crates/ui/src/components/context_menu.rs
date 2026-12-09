@@ -14,7 +14,7 @@ use gpui::{
     Anchor, AnyElement, App, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     MouseUpEvent, ParentElement, Rems, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, anchored, deferred, div, prelude::FluentBuilder,
+    Styled, Subscription, Window, anchored, deferred, div, prelude::FluentBuilder,
 };
 use theme::ActiveTheme;
 
@@ -227,6 +227,11 @@ pub struct ContextMenu {
     dismiss_on_outside_press: bool,
     /// A press landed outside the menu and its release has not come yet.
     outside_press_pending: bool,
+    /// The menu already told its owner it is done; a later focus loss says nothing more.
+    dismissed: bool,
+    /// Dismisses the menu when keyboard focus leaves it (Tab away, a programmatic focus
+    /// move); set up by [`Self::focus`].
+    _focus_out: Option<Subscription>,
 }
 
 impl ContextMenu {
@@ -241,6 +246,8 @@ impl ContextMenu {
             selected: 0,
             dismiss_on_outside_press: true,
             outside_press_pending: false,
+            dismissed: false,
+            _focus_out: None,
         }
     }
 
@@ -352,8 +359,32 @@ impl ContextMenu {
     }
 
     /// Move keyboard focus to the menu. The owner does this where the menu opens.
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+    ///
+    /// From then on, focus leaving the menu dismisses it like an outside press does —
+    /// unless the owner watches outside presses itself
+    /// ([`Self::owner_handles_outside_press`]), in which case it owns that too.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismissed = false;
+        if self.dismiss_on_outside_press && self._focus_out.is_none() {
+            let focus_handle = self.focus_handle.clone();
+            self._focus_out =
+                Some(
+                    cx.on_focus_out(&focus_handle, window, |this, _event, window, cx| {
+                        // An outside press dismisses on its release, after its clicks ran.
+                        if this.dismissed || this.outside_press_pending {
+                            return;
+                        }
+                        this.dismiss_after_outside_press(window, cx);
+                    }),
+                );
+        }
         self.focus_handle.focus(window, cx);
+    }
+
+    /// Tell the owner the menu is done, once.
+    fn emit_dismissed(&mut self, cx: &mut Context<Self>) {
+        self.dismissed = true;
+        cx.emit(ContextMenuEvent::Dismissed);
     }
 
     fn first_enabled_entry(&self) -> usize {
@@ -443,7 +474,7 @@ impl ContextMenu {
         let pressed_focus = window
             .focused(cx)
             .filter(|focused| !self.focus_handle.contains(focused, window));
-        cx.emit(ContextMenuEvent::Dismissed);
+        self.emit_dismissed(cx);
         if let Some(pressed_focus) = pressed_focus {
             // Window-level, not on the menu: the owner usually drops the menu on
             // `Dismissed`, and a deferral on a released entity never runs.
@@ -452,7 +483,7 @@ impl ContextMenu {
     }
 
     fn cancel(&mut self, _: &Cancel, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(ContextMenuEvent::Dismissed);
+        self.emit_dismissed(cx);
     }
 
     /// Run line `index` — the one path a menu entry is activated by, shared by the mouse
@@ -477,7 +508,7 @@ impl ContextMenu {
         if let Some(on_click) = on_click {
             on_click(event, window, cx);
         }
-        cx.emit(ContextMenuEvent::Dismissed);
+        self.emit_dismissed(cx);
     }
 }
 
@@ -631,3 +662,7 @@ mod trigger_tests;
 #[cfg(test)]
 #[path = "context_menu_accessible_label_tests.rs"]
 mod accessible_label_tests;
+
+#[cfg(test)]
+#[path = "context_menu_focus_out_tests.rs"]
+mod focus_out_tests;
