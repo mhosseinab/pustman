@@ -217,8 +217,9 @@ fn encoding_key(auth: &JwtBearerAuth) -> Result<EncodingKey, JwtError> {
             return Err(JwtError::EmptySecret);
         }
         if is_base64_secret(auth) {
-            return EncodingKey::from_base64_secret(auth.secret_or_key.trim())
-                .map_err(|_| JwtError::InvalidBase64Secret);
+            let secret = decode_base64_secret(auth.secret_or_key.trim())
+                .ok_or(JwtError::InvalidBase64Secret)?;
+            return EncodingKey::from_secret(&secret).map_err(|_| JwtError::InvalidBase64Secret);
         }
         return EncodingKey::from_secret(auth.secret_or_key.as_bytes())
             .map_err(|_| JwtError::EmptySecret);
@@ -299,6 +300,16 @@ fn holds_public_key(pem: &str) -> bool {
 }
 
 /// Postman writes the flag as a boolean; older exports and hand-edited files as a string.
+/// A base64 secret in either alphabet, padded or not: Postman decodes it with Node's
+/// `Buffer.from(…, "base64")`, which takes the standard and the URL-safe alphabets alike.
+fn decode_base64_secret(secret: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+    [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
+        .iter()
+        .find_map(|engine| engine.decode(secret).ok())
+}
+
 fn is_base64_secret(auth: &JwtBearerAuth) -> bool {
     match auth.extra.get(BASE64_SECRET_FIELD) {
         Some(Value::Bool(flag)) => *flag,
@@ -310,3 +321,7 @@ fn is_base64_secret(auth: &JwtBearerAuth) -> bool {
 #[cfg(test)]
 #[path = "jwt_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "jwt_base64_secret_tests.rs"]
+mod base64_secret_tests;

@@ -48,8 +48,17 @@ pub(crate) fn wrap<T: Serialize>(
     draft: &T,
     workspace_key: Option<&str>,
 ) -> Option<String> {
+    let draft = match serde_json::to_value(draft) {
+        Ok(draft) => draft,
+        Err(error) => {
+            // Without a draft the tab is restored as a missing item; the log says why.
+            // The error names the field that failed, never its value.
+            log::error!("the tab's {draft_field} could not be serialized: {error}");
+            return None;
+        }
+    };
     let mut wrapper = Map::new();
-    wrapper.insert(String::from(draft_field), serde_json::to_value(draft).ok()?);
+    wrapper.insert(String::from(draft_field), draft);
     if let Some(key) = workspace_key {
         wrapper.insert(
             String::from(WORKSPACE_KEY_FIELD),
@@ -121,3 +130,7 @@ pub(crate) fn unwrap(
 #[cfg(test)]
 #[path = "restore_binding_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "restore_binding_serialize_tests.rs"]
+mod serialize_tests;
