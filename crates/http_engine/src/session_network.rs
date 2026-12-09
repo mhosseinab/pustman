@@ -34,7 +34,8 @@ use tower_service::Service;
 use url::Url;
 
 use crate::client_identity::{
-    blocking, certificate_for, load_identity_der, load_root_ders, refuse_https_proxy, source_file,
+    blocking, certificate_for, load_identity_der, load_root_ders, refuse_https_proxy,
+    source_file,
 };
 use crate::error::TransportError;
 use crate::proxy::{self, Route};
@@ -113,7 +114,7 @@ pub async fn dial(
             )
             .await
         }
-        Route::System => match system_proxy(&url) {
+        Route::System => match system_proxy(&url)? {
             None => direct(&host, port).await,
             Some(system) => {
                 through(
@@ -170,29 +171,73 @@ struct SystemProxy {
     credentials: Option<(String, String)>,
 }
 
-fn system_proxy(url: &Url) -> Option<SystemProxy> {
-    let target = url.as_str().parse::<Uri>().ok()?;
-    let intercept = Matcher::from_system().intercept(&target)?;
+/// The system proxy for `url`, or `None` when the environment sends it directly.
+///
+/// # Errors
+///
+/// [`TransportError::Proxy`] when the proxy's scheme is none a session can speak.
+fn system_proxy(url: &Url) -> Result<Option<SystemProxy>, TransportError> {
+    let Some(target) = url.as_str().parse::<Uri>().ok() else {
+        return Ok(None);
+    };
+    let Some(intercept) = Matcher::from_system().intercept(&target) else {
+        return Ok(None);
+    };
     let proxy = intercept.uri();
-    let scheme = match proxy.scheme_str()? {
-        "http" => api_model::ProxyScheme::Http,
-        "https" => api_model::ProxyScheme::Https,
-        _ => api_model::ProxyScheme::Socks5,
+    let (Some(scheme_text), Some(host)) = (proxy.scheme_str(), proxy.host()) else {
+        return Ok(None);
     };
-    let host = proxy.host()?;
     let label = match proxy.port_u16() {
-        Some(port) => format!("{}://{host}:{port}", proxy.scheme_str()?),
-        None => format!("{}://{host}", proxy.scheme_str()?),
+        Some(port) => format!("{scheme_text}://{host}:{port}"),
+        None => format!("{scheme_text}://{host}"),
     };
+    let scheme = system_proxy_scheme(scheme_text, &label)?;
     let credentials = intercept
         .raw_auth()
         .map(|(user, password)| (user.to_string(), password.to_string()));
-    Some(SystemProxy {
+    Ok(Some(SystemProxy {
         scheme,
         uri: proxy.to_string(),
         label,
         credentials,
-    })
+    }))
+}
+
+/// The protocol a system proxy named `scheme://…` speaks. SOCKS5 is spoken only to a
+/// `socks5` or `socks5h` proxy (the proxy resolves the server's name either way); any
+/// other scheme — `socks4`, a typo — is refused by name rather than spoken to as SOCKS5.
+fn system_proxy_scheme(
+    scheme: &str,
+    label: &str,
+) -> Result<api_model::ProxyScheme, TransportError> {
+    match scheme.to_ascii_lowercase().as_str() {
+        "http" => Ok(api_model::ProxyScheme::Http),
+        "https" => Ok(api_model::ProxyScheme::Https),
+        "socks5" | "socks5h" => Ok(api_model::ProxyScheme::Socks5),
+        _ => Err(TransportError::Proxy {
+            reason: format!(
+                "The system proxy at {label} uses a scheme WebSocket and gRPC sessions do not \
+                 support. Use an HTTP or SOCKS5 proxy, or bypass the proxy for this host."
+            ),
+        }),
+    }
+}
+
+/// Why an HTTP proxy's `CONNECT` tunnel failed, by category and never with the
+/// credentials sent. hyper-util does not export its tunnel error type, so the category
+/// is read from that error's fixed `Display` text.
+fn tunnel_failure(description: &str, label: &str) -> TransportError {
+    let reason = if description.ends_with("proxy authorization required") {
+        format!(
+            "The proxy at {label} asked for credentials (HTTP 407) and did not accept what \
+             was sent. Check the proxy user name and password."
+        )
+    } else if description.ends_with("failed to create underlying connection") {
+        format!("Could not connect to the proxy at {label}.")
+    } else {
+        format!("The proxy at {label} refused to open a tunnel to the server.")
+    };
+    TransportError::Proxy { reason }
 }
 
 async fn through(
@@ -227,11 +272,10 @@ async fn through(
                 })?;
                 tunnel = tunnel.with_auth(value);
             }
-            tunnel.call(target).await.map_err(|_error| {
-                unusable(format!(
-                    "The proxy at {label} refused to open a tunnel to the server."
-                ))
-            })?
+            tunnel
+                .call(target)
+                .await
+                .map_err(|error| tunnel_failure(&error.to_string(), label))?
         }
         api_model::ProxyScheme::Socks5 => {
             // The proxy resolves the server's name: no DNS query for it leaves this machine.
@@ -369,3 +413,7 @@ impl ServerCertVerifier for NoVerification {
         self.0.signature_verification_algorithms.supported_schemes()
     }
 }
+
+#[cfg(test)]
+#[path = "session_network_tests.rs"]
+mod tests;
