@@ -238,8 +238,11 @@ fn prepare_with_body(
             EffectiveAuth::Basic { username, password } => {
                 // The echo carries the Basic credential's base64 form, which the
                 // resolved username and password never match, so the exact string the
-                // auth sends is registered too.
-                secret_values.push(basic_credentials(&resolved(username), &resolved(password)));
+                // auth sends is registered too. The password itself is registered as
+                // well: a server or a debug endpoint can echo it in plain text.
+                let password = resolved(password);
+                secret_values.push(basic_credentials(&resolved(username), &password));
+                secret_values.push(password);
             }
             EffectiveAuth::Bearer { token } => {
                 let token = resolved(token);
@@ -569,3 +572,7 @@ mod graphql_tests;
 #[cfg(test)]
 #[path = "prepare_oauth1_disabled_content_type_tests.rs"]
 mod oauth1_disabled_content_type_tests;
+
+#[cfg(test)]
+#[path = "prepare_basic_password_tests.rs"]
+mod basic_password_tests;
