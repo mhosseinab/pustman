@@ -16,12 +16,12 @@
 //! notifications cost one comparison.
 //!
 //! `Decision:` the reach of this module is the request editor's own field API: the URL
-//! field, every cell of the Params, Headers and urlencoded tables, the raw body area and
-//! the auth tab's bearer field go read-only. The auth tab's basic and API-key fields,
-//! the Settings tab's fields and the Body tab's form-data rows have no accessor from
-//! this module, and rows an edit adds or a cURL import rebuilds are created
-//! after the push — those stay editable until their owners expose them, and nothing they
-//! type can be saved (above).
+//! field, the Params, Headers and urlencoded tables, the raw body area and the auth tab's
+//! bearer field go read-only. A table keeps the flag itself, so a row an edit adds, the
+//! rows a cURL import rebuilds and the empty placeholder row follow it too. The auth
+//! tab's basic and API-key fields, the Settings tab's fields and the Body tab's form-data
+//! rows have no accessor from this module — those stay editable until their owners
+//! expose them, and nothing they type can be saved (above).
 
 use gpui::{App, Entity, Global, Subscription, WeakEntity};
 use text_input::{TextArea, TextInput};
@@ -34,6 +34,10 @@ use crate::RequestEditor;
 #[path = "read_only_wiring_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "read_only_wiring_rows_tests.rs"]
+mod rows_tests;
+
 /// The one wiring for the whole app and the registry of the request editors it pushes
 /// the flag into (the `workspace::read_only::Wiring` shape, with its double-init guard).
 #[derive(Default)]
@@ -42,8 +46,9 @@ struct Wiring {
     /// The flag value last pushed to every registered editor's inputs. A workspace
     /// notification compares against it, so the push runs only when the flag moved.
     applied: Option<bool>,
-    /// Every request editor built since `init` — dead handles are dropped on the next
-    /// push. [`WeakEntity`] because a closed tab must not be kept alive by this.
+    /// Every live request editor built since `init` — a closed tab's handle is dropped
+    /// the next time an editor registers or the flag is pushed. [`WeakEntity`] because a
+    /// closed tab must not be kept alive by this.
     editors: Vec<WeakEntity<RequestEditor>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -60,7 +65,9 @@ pub fn init(cx: &mut App) {
     cx.default_global::<Wiring>().started = true;
     let on_new_editor = cx.observe_new::<RequestEditor>(|editor, _window, cx| {
         let entity = cx.entity();
-        cx.global_mut::<Wiring>().editors.push(entity.downgrade());
+        let editors = &mut cx.global_mut::<Wiring>().editors;
+        editors.retain(|editor| editor.upgrade().is_some());
+        editors.push(entity.downgrade());
         let read_only = is_read_only(cx);
         apply_to(editor, read_only, cx);
     });
@@ -87,8 +94,9 @@ fn sync_editors(cx: &mut App) {
         }
         wiring.applied = Some(read_only);
     }
-    let editors: Vec<Entity<RequestEditor>> = cx
-        .global::<Wiring>()
+    let wiring = cx.global_mut::<Wiring>();
+    wiring.editors.retain(|editor| editor.upgrade().is_some());
+    let editors: Vec<Entity<RequestEditor>> = wiring
         .editors
         .iter()
         .filter_map(WeakEntity::upgrade)
@@ -100,6 +108,15 @@ fn sync_editors(cx: &mut App) {
 
 /// Set `read_only` on every text input of `editor` this crate can reach (module docs).
 fn apply_to(editor: &RequestEditor, read_only: bool, cx: &mut App) {
+    let tables = [
+        editor.params().read(cx).query_table().clone(),
+        editor.params().read(cx).path_table().clone(),
+        editor.headers().read(cx).table().clone(),
+        editor.body_tab().read(cx).urlencoded_table().clone(),
+    ];
+    for table in tables {
+        table.update(cx, |table, cx| table.set_read_only(read_only, cx));
+    }
     let (inputs, areas) = reachable_inputs(editor, cx);
     for input in inputs {
         input.update(cx, |input, cx| input.set_read_only(read_only, cx));
@@ -109,31 +126,16 @@ fn apply_to(editor: &RequestEditor, read_only: bool, cx: &mut App) {
     }
 }
 
-/// The text fields behind the editor's public field API (module docs): the URL field,
-/// the Params, Headers and urlencoded tables' cells, the raw body area and the auth
-/// tab's bearer field.
+/// The text fields outside the tables behind the editor's public field API (module
+/// docs): the URL field, the raw body area and the auth tab's bearer field.
 fn reachable_inputs(
     editor: &RequestEditor,
     cx: &App,
 ) -> (Vec<Entity<TextInput>>, Vec<Entity<TextArea>>) {
-    let mut inputs = Vec::new();
-    inputs.push(editor.url_bar().read(cx).url_input().clone());
-    let tables = [
-        editor.params().read(cx).query_table().clone(),
-        editor.params().read(cx).path_table().clone(),
-        editor.headers().read(cx).table().clone(),
-        editor.body_tab().read(cx).urlencoded_table().clone(),
+    let inputs = vec![
+        editor.url_bar().read(cx).url_input().clone(),
+        editor.auth_tab().read(cx).bearer_token_input().clone(),
     ];
-    for table in tables {
-        inputs.extend(
-            table
-                .read(cx)
-                .cell_inputs()
-                .into_iter()
-                .map(|(_, input)| input),
-        );
-    }
-    inputs.push(editor.auth_tab().read(cx).bearer_token_input().clone());
     let areas = vec![editor.body_tab().read(cx).raw_text_area().clone()];
     (inputs, areas)
 }

@@ -64,9 +64,8 @@ use futures::channel::mpsc;
 use futures::future::Either;
 use futures::{FutureExt as _, StreamExt as _};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, AsyncApp, Context, ElementId, Entity,
-    FocusHandle, Focusable, IntoElement, ParentElement, Render, Role, SharedString, Subscription,
-    Task, WeakEntity, Window,
+    AnyElement, App, AppContext, AsyncApp, Context, ElementId, Entity, FocusHandle, Focusable,
+    IntoElement, ParentElement, Render, Role, SharedString, Subscription, Task, WeakEntity, Window,
 };
 use gpui_tokio::Tokio;
 use http_engine::{AppliedAuth, PipelineError, SendSettings, prepare};
@@ -92,7 +91,7 @@ use crate::auth_tab::{AuthTab, AuthTabEvent};
 use crate::headers::{Headers, HeadersEvent};
 use crate::open_item::{OpenItemError, RequestKind, register_opener};
 use crate::params::{Params, ParamsEvent};
-use crate::save::{SavesToFile, file_in, save_tab, start_save, window_root};
+use crate::save::{SavesToFile, file_in, save_tab, window_root};
 use crate::saved_messages::{SavedMessages, SavedMessagesEvent, composer_kind, saved_message};
 use crate::send::InlineError;
 use crate::session_binding::{self, SessionBinding};
@@ -2485,13 +2484,7 @@ impl SavesToFile for WebSocketEditor {
         cx.notify();
     }
 
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>) {
         let Request::WebSocket(written) = written else {
             return;
         };
@@ -2504,9 +2497,6 @@ impl SavesToFile for WebSocketEditor {
         }
         self.file_gone = false;
         cx.notify();
-        if save_again && self.draft != self.saved {
-            start_save(self, window_handle, cx);
-        }
     }
 }
 

@@ -47,6 +47,10 @@ mod close_flush_tests;
 mod duplicate_tests;
 
 #[cfg(test)]
+#[path = "restore_read_failure_tests.rs"]
+mod read_failure_tests;
+
+#[cfg(test)]
 #[path = "restore_collapsed_tests.rs"]
 mod collapsed_tests;
 
@@ -226,9 +230,13 @@ impl Restore {
                     // The failure is folded into the fixed message (PRD §7); this is
                     // where it reaches the user (AGENTS.md › errors must reach the user).
                     // Nothing was applied and nothing will be: the window's tabs are its
-                    // own from here on, and closing may save them.
+                    // own from here on, and a change to them is saved. Until one is made
+                    // they count as already written, so a close (or an autosave tick)
+                    // cannot replace a stored set that may still be intact with the
+                    // tabs the window happened to open with.
                     if let Err(_released) = this.update(cx, |restore, cx| {
                         restore.report(READ_FAILURE_MESSAGE, Severity::Error, cx);
+                        restore.last_written = restore.snapshot(cx);
                         restore.restore_landed = true;
                     }) {
                         // Handled: the workspace went away with its window.

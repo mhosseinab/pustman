@@ -52,7 +52,9 @@ pub enum ResolveError {
     /// entered, with the first name repeated at the end: `a → b → a`.
     #[error("variable cycle: {}", .0.join(" -> "))]
     Cycle(Vec<String>),
-    /// References nest deeper than the limit of [`MAX_DEPTH`] levels.
+    /// References nest deeper than the limit of [`MAX_DEPTH`] levels. A loop through
+    /// more than ten names reaches the limit before any name repeats, so it is reported
+    /// as this rather than [`ResolveError::Cycle`].
     #[error("variable references nested deeper than {} levels", MAX_DEPTH)]
     TooDeep,
 }
@@ -122,7 +124,11 @@ impl Resolution<'_> {
     /// the placeholder kept literal.
     fn substitute(&mut self, name: &str, depth: usize) -> Result<String, ResolveError> {
         if depth > MAX_DEPTH {
-            return Err(ResolveError::TooDeep);
+            // A loop of exactly ten names comes back to its first name one level past
+            // the limit; name it as the cycle it is.
+            return Err(self
+                .cycle_through(name)
+                .map_or(ResolveError::TooDeep, ResolveError::Cycle));
         }
         if let Some(value) = self.dynamics.value(name) {
             return Ok(value.to_string());
@@ -137,13 +143,7 @@ impl Resolution<'_> {
             self.note_unresolved(name);
             return Ok(literal(name));
         };
-        if let Some(start) = self
-            .visiting
-            .iter()
-            .position(|visiting| visiting.as_str() == name)
-        {
-            let mut cycle = self.visiting[start..].to_vec();
-            cycle.push(name.to_string());
+        if let Some(cycle) = self.cycle_through(name) {
             return Err(ResolveError::Cycle(cycle));
         }
         if binding.variable.kind == VariableKind::Secret {
@@ -153,6 +153,18 @@ impl Resolution<'_> {
         let expanded = self.expand(value, depth);
         self.visiting.pop();
         expanded
+    }
+
+    /// The loop `name` closes when it is already being expanded, as entered, with `name`
+    /// repeated at the end.
+    fn cycle_through(&self, name: &str) -> Option<Vec<String>> {
+        let start = self
+            .visiting
+            .iter()
+            .position(|visiting| visiting.as_str() == name)?;
+        let mut cycle = self.visiting.get(start..)?.to_vec();
+        cycle.push(name.to_string());
+        Some(cycle)
     }
 
     fn note_unresolved(&mut self, name: &str) {
@@ -179,3 +191,7 @@ fn push_new(list: &mut Vec<String>, name: &str) {
 #[cfg(test)]
 #[path = "resolve_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "resolve_cycle_tests.rs"]
+mod cycle_tests;
