@@ -22,7 +22,7 @@
 //!
 //! The app also makes hidden every window's console's resting state, with no one-line
 //! strip ([`collapse_console`]): the status bar's Console item already names it and
-//! counts its entries, so a strip above it only repeated it. Ctrl+Alt+C and the Console
+//! counts its entries, so a strip above it only repeated it. The Toggle Console key and the Console
 //! control move between hidden and full height, and a saved layout wins whichever lands
 //! first.
 

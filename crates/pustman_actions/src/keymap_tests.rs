@@ -14,7 +14,7 @@ const PRD_KEYBINDINGS: &[(&str, &str, &str, &str)] = &[
     (
         "workspace::ToggleConsole",
         "Workspace",
-        "ctrl-alt-c",
+        "ctrl-shift-c",
         "cmd-alt-c",
     ),
     ("workspace::ToggleSidebar", "Workspace", "ctrl-\\", "cmd-\\"),

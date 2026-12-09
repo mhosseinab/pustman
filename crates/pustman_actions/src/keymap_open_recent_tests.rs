@@ -7,7 +7,7 @@ fn test_every_platform_binds_open_recent_in_the_workspace() {
             .unwrap_or_else(|problem| panic!("{platform:?} keymap must parse: {problem}"));
         let expected = match platform {
             KeymapPlatform::Macos => "cmd-alt-o",
-            KeymapPlatform::Linux | KeymapPlatform::Windows => "ctrl-alt-o",
+            KeymapPlatform::Linux | KeymapPlatform::Windows => "ctrl-shift-o",
         };
         assert!(
             entries

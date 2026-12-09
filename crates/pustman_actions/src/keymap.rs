@@ -226,3 +226,7 @@ mod close_window_tests;
 #[cfg(test)]
 #[path = "keymap_open_recent_tests.rs"]
 mod open_recent_tests;
+
+#[cfg(test)]
+#[path = "keymap_altgr_tests.rs"]
+mod altgr_tests;

@@ -180,7 +180,7 @@ fn pressing_the_toggle_console_key_hides_the_bottom_dock(cx: &mut TestAppContext
     let toggle_console_key = if cx.read(|cx| cx.platform_info().os == OperatingSystem::Mac) {
         "cmd-alt-c"
     } else {
-        "ctrl-alt-c"
+        "ctrl-shift-c"
     };
 
     press_key(cx, toggle_console_key);

@@ -99,7 +99,7 @@ The layout follows the Postman mental model, built with the `workspace` crate's 
 | New tab | `Ctrl-T` |
 | Close tab | `Ctrl-W` |
 | Focus URL bar | `Ctrl-L` |
-| Toggle console | `Ctrl-Alt-C` |
+| Toggle console | `Ctrl-Shift-C` (macOS `Cmd-Alt-C`; Ctrl-Alt is AltGr on many Linux and Windows layouts) |
 | Toggle sidebar | `Ctrl-\` |
 | Command palette | `Ctrl-Shift-P` |
 | Quick open | `Ctrl-P` |
