@@ -329,7 +329,12 @@ async fn wait_for_client_ended_row(store: &SharedStore, cx: &mut VisualTestConte
         if ended.as_deref() == Some("client") {
             return;
         }
-        executor.timer(Duration::from_millis(50)).await;
+        // The session's end travels through the real tokio server and runtime, so the
+        // wait is real time: a fake-clock timer would spend the whole budget at once.
+        let pause = cx.update(|_window, cx| {
+            gpui_tokio::Tokio::spawn(cx, tokio::time::sleep(Duration::from_millis(50)))
+        });
+        pause.await.expect("the tokio runtime is running");
     }
     panic!("the History row never recorded the client's close");
 }

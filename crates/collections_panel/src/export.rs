@@ -48,12 +48,13 @@ use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use api_model::{Auth, Child, Collection, ItemId, KeyValue, Request, RequestSettings};
+use api_model::{Auth, Child, Collection, ItemId, Request, RequestSettings};
 use gpui::{AsyncApp, Context, WeakEntity, Window};
 use ui::prelude::*;
 use workspace::Workspace;
 use workspace_store::{ItemBody, WorkspaceSnapshot};
 
+use crate::import;
 use crate::tree::CollectionsTree;
 
 /// What one export did: the name it wrote the collection under (resolved from the fresh
@@ -317,8 +318,9 @@ fn unexportable_entry(label: &str) -> String {
     format!("“{label}”: no folder or request file in the workspace")
 }
 
-/// The items whose exported form carries a credential typed literally (not a `{{…}}`
-/// reference): an auth value, or an `Authorization`/`Cookie` header. The report
+/// The items whose exported form carries a credential typed literally (anything but
+/// exactly one `{{…}}` reference): an auth value, a credential header or query
+/// parameter, a URL's `user:pass@`, GraphQL variables, or a preserved field. The report
 /// names the items — collection, folder or request — and never the values
 /// (AGENTS.md › Security).
 fn literal_credentials(collection: &Collection) -> Vec<String> {
@@ -329,7 +331,8 @@ fn literal_credentials(collection: &Collection) -> Vec<String> {
 }
 
 /// Depth first over the assembled tree: each level's own auth, and each request's
-/// credential-shaped headers.
+/// auth, URL, rows and preserved fields. The checks are the import's own
+/// ([`crate::import`]): what an import would report, an export reports too.
 fn scan_literal_children(children: &[Child], carrying: &mut Vec<String>) {
     for child in children {
         match child {
@@ -338,12 +341,28 @@ fn scan_literal_children(children: &[Child], carrying: &mut Vec<String>) {
                 scan_literal_children(&folder.children, carrying);
             }
             Child::Request(Request::Http(http)) => {
-                scan_literal_request(&http.name, &http.headers, &http.auth, carrying);
+                if import::carries_literal_credential(
+                    &http.auth,
+                    &http.url,
+                    http.params.iter().chain(&http.headers),
+                ) || auth_extra_carries_credential(&http.auth)
+                {
+                    note_literal_credential(carrying, &http.name);
+                }
             }
             Child::Request(Request::GraphQl(graphql)) => {
-                scan_literal_request(&graphql.name, &graphql.headers, &graphql.auth, carrying);
+                let variables_carry_credential =
+                    serde_json::from_str::<serde_json::Value>(&graphql.variables)
+                        .is_ok_and(|variables| import::raw_carries_credential(&variables));
                 // The Postman fields the import preserved are written back verbatim.
-                if crate::import::extra_carries_credential(&graphql.extra) {
+                if import::carries_literal_credential(
+                    &graphql.auth,
+                    &graphql.url,
+                    graphql.headers.iter(),
+                ) || auth_extra_carries_credential(&graphql.auth)
+                    || variables_carry_credential
+                    || import::extra_carries_credential(&graphql.extra)
+                {
                     note_literal_credential(carrying, &graphql.name);
                 }
             }
@@ -359,39 +378,21 @@ fn scan_literal_children(children: &[Child], carrying: &mut Vec<String>) {
     }
 }
 
-/// Flag an exported request once when a credential header or its auth holds a value
-/// typed literally — one check for every request kind the export writes.
-fn scan_literal_request(name: &str, headers: &[KeyValue], auth: &Auth, carrying: &mut Vec<String>) {
-    if headers.iter().any(is_literal_credential_header) {
-        note_literal_credential(carrying, name);
-    }
-    scan_literal_auth(name, auth, carrying);
-}
-
 /// Flag `name` once when `auth` holds a credential value typed literally.
 fn scan_literal_auth(name: &str, auth: &Auth, carrying: &mut Vec<String>) {
-    let literal = match auth {
-        Auth::Basic { password, .. } => is_literal_credential(password),
-        Auth::Bearer { token, .. } => is_literal_credential(token),
-        Auth::ApiKey { value, .. } => is_literal_credential(value),
-        // `api_model`'s one list: the export writes the unmodelled fields back verbatim.
-        // OAuth 2.0 parameter rows are judged by name, with the import's row check.
-        Auth::Digest(_)
-        | Auth::OAuth2(_)
-        | Auth::AwsSigV4(_)
-        | Auth::JwtBearer(_)
-        | Auth::OAuth1(_) => {
-            auth.extended_credentials()
-                .is_some_and(|values| values.iter().any(|value| is_literal_text(value)))
-                || auth
-                    .extended_parameter_rows()
-                    .iter()
-                    .any(|(key, value)| crate::import::row_carries_credential(key, value))
-        }
-        Auth::Inherit | Auth::None | Auth::Unsupported(_) => false,
-    };
-    if literal {
+    if import::auth_carries_credential(auth) || auth_extra_carries_credential(auth) {
         note_literal_credential(carrying, name);
+    }
+}
+
+/// Whether the unmodelled fields of a basic, bearer or API-key auth hold a literal
+/// credential: the export writes them back verbatim.
+fn auth_extra_carries_credential(auth: &Auth) -> bool {
+    match auth {
+        Auth::Basic { extra, .. } | Auth::Bearer { extra, .. } | Auth::ApiKey { extra, .. } => {
+            import::extra_carries_credential(extra)
+        }
+        _ => false,
     }
 }
 
@@ -400,22 +401,6 @@ fn note_literal_credential(carrying: &mut Vec<String>, name: &str) {
     if !carrying.iter().any(|named| named == name) {
         carrying.push(name.to_owned());
     }
-}
-
-/// A credential value typed literally: present, non-empty and not a `{{…}}` reference.
-fn is_literal_credential(value: &Option<String>) -> bool {
-    value.as_deref().is_some_and(is_literal_text)
-}
-
-/// [`is_literal_credential`] for the credentials the model keeps as plain text.
-fn is_literal_text(value: &str) -> bool {
-    !value.is_empty() && !value.contains("{{")
-}
-
-/// An `Authorization` or `Cookie` header carrying a literal credential value.
-fn is_literal_credential_header(header: &KeyValue) -> bool {
-    (header.key.eq_ignore_ascii_case("authorization") || header.key.eq_ignore_ascii_case("cookie"))
-        && is_literal_credential(&header.value)
 }
 
 /// The name the save dialog starts with: Postman's own export naming, with the two path
@@ -436,6 +421,14 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
     temp.write_all(bytes)
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
+    // A replaced file keeps its mode: the temp file starts private (0600), and a shared
+    // export the user had opened up must not silently close again. A new file stays
+    // private — it may carry credentials.
+    if let Ok(existing) = std::fs::metadata(target) {
+        temp.as_file()
+            .set_permissions(existing.permissions())
+            .map_err(|error| format!("could not write {}: {error}", target.display()))?;
+    }
     temp.as_file()
         .sync_all()
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
@@ -473,3 +466,11 @@ mod tests;
 #[cfg(test)]
 #[path = "export_extended_auth_tests.rs"]
 mod extended_auth_tests;
+
+#[cfg(test)]
+#[path = "export_literal_scan_tests.rs"]
+mod literal_scan_tests;
+
+#[cfg(all(test, unix))]
+#[path = "export_permissions_tests.rs"]
+mod permissions_tests;
