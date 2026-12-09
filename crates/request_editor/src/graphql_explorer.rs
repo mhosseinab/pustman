@@ -199,7 +199,7 @@ pub enum ExplorerState {
 /// One drawn row of the tree.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExplorerRow {
-    /// A root operation type: "QUERY 4 fields", or "MUTATION none".
+    /// A root operation type and how many root fields it has, read as "QUERY 4".
     Section { label: SharedString, count: usize },
     /// A field; `key` is its path, `Query/country/languages`.
     Field {
