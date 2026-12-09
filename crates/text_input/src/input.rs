@@ -1257,6 +1257,11 @@ impl TextInput {
         self
     }
 
+    /// The name the host gave the field for assistive technology, if any.
+    pub fn accessible_label(&self) -> Option<&SharedString> {
+        self.accessible_label.as_ref()
+    }
+
     /// Rename the field for assistive technology ([`Self::with_accessible_label`]).
     pub fn set_accessible_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.accessible_label = Some(label.into());
@@ -1543,6 +1548,12 @@ impl TextInput {
     pub fn index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
         if self.state.is_empty() {
             return 0;
+        }
+        // A click in the same frame as an edit would read the previous text's geometry,
+        // whose offsets may lie past the new text or inside a character: keep the caret
+        // where the edit left it until the next paint lays the line out again.
+        if self.shaped_revision.get() != self.state.revision() {
+            return self.state.cursor_offset();
         }
         let Some(bounds) = self.last_bounds.get() else {
             return 0;
@@ -2291,3 +2302,7 @@ mod masked_clipboard_tests;
 #[cfg(test)]
 #[path = "input_accessible_label_tests.rs"]
 mod accessible_label_tests;
+
+#[cfg(test)]
+#[path = "input_stale_hit_test_tests.rs"]
+mod stale_hit_test_tests;

@@ -61,7 +61,7 @@ pub enum GitError {
 /// [`GitError::Run`] when `git` cannot be started for any reason other than being absent
 /// from `PATH`, or when `git status` fails without answering "not a git repository";
 /// [`GitError::Unreadable`] when `git status` succeeds but its output has no branch
-/// header or is not UTF-8.
+/// header.
 pub async fn status(root: &Path) -> Result<Option<GitStatus>, GitError> {
     status_in(root, std::env::vars_os()).await
 }
@@ -102,10 +102,15 @@ where
         };
         return Err(GitError::Run { reason });
     }
-    let porcelain = String::from_utf8(output.stdout).map_err(|error| GitError::Unreadable {
-        reason: error.to_string(),
-    })?;
-    parse_porcelain(&porcelain).map(Some)
+    parse_porcelain_bytes(&output.stdout).map(Some)
+}
+
+/// [`parse_porcelain`] over git's raw output. Decoded lossily: a branch name may be any
+/// bytes git accepts, and a name that is not UTF-8 must still show (with replacement
+/// characters) rather than hide the whole status. Paths need no care here — porcelain v2
+/// quotes non-ASCII ones, and only their count is read.
+fn parse_porcelain_bytes(stdout: &[u8]) -> Result<GitStatus, GitError> {
+    parse_porcelain(&String::from_utf8_lossy(stdout))
 }
 
 /// The `git status` command for `root`, built on the supplied base environment.
@@ -186,3 +191,7 @@ mod tests;
 #[cfg(test)]
 #[path = "status_failure_tests.rs"]
 mod failure_tests;
+
+#[cfg(test)]
+#[path = "status_non_utf8_tests.rs"]
+mod non_utf8_tests;

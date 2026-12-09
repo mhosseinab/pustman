@@ -436,7 +436,7 @@ impl SessionStore {
     }
 
     fn matches(&self, event: &SessionEvent) -> bool {
-        let message = message_of(event);
+        let message = event.message();
         let kind = message.map_or(SessionMessageKind::Event, |message| message.kind);
         if self.hidden_kinds.contains(&kind) {
             return false;
@@ -537,7 +537,10 @@ impl SessionSnapshot {
 /// One [`to_jsonl_line`] per event, a spilled payload copied from its file in chunks.
 fn export_events(events: &[SessionEvent], writer: &mut impl Write) -> io::Result<()> {
     for event in events {
-        match message_of(event).map(|message| (message.kind, &message.payload)) {
+        match event
+            .message()
+            .map(|message| (message.kind, &message.payload))
+        {
             Some((kind, Payload::Spilled { path, prefix, .. })) => {
                 write_spilled_line(writer, event, kind, prefix, path)?;
             }
@@ -559,7 +562,9 @@ fn compact_front<T>(items: &mut Vec<T>, head: &mut usize) {
 
 /// The payload bytes `event` holds in memory: [`SessionStore::inline_bytes`]'s share.
 fn payload_len(event: &SessionEvent) -> usize {
-    message_of(event).map_or(0, |message| message.payload.bytes().len())
+    event
+        .message()
+        .map_or(0, |message| message.payload.bytes().len())
 }
 
 /// Every byte `event` owns in memory that a sender controls: the budget's share.
@@ -598,13 +603,6 @@ fn held_bytes_of(event: &SessionEvent) -> usize {
             CloseReason::Server { reason, .. } => reason.len(),
             CloseReason::Client | CloseReason::Lost | CloseReason::Refused { .. } => 0,
         },
-    }
-}
-
-fn message_of(event: &SessionEvent) -> Option<&Message> {
-    match event {
-        SessionEvent::Sent(message) | SessionEvent::Received(message) => Some(message),
-        _ => None,
     }
 }
 

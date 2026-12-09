@@ -61,6 +61,7 @@ impl UpdatePill {
             if checker.read(cx).available().is_none() {
                 this.open = false;
             }
+            this.sync_slot(cx);
             cx.notify();
         });
         Self {
@@ -83,6 +84,18 @@ impl UpdatePill {
             .read(cx)
             .available()
             .map(|release| format!("Update available · v{}", release.version).into())
+    }
+
+    /// Hide the pill's status-bar slot while there is no release to offer, so an empty
+    /// pill leaves no gap beside the other readouts.
+    fn sync_slot(&self, cx: &mut Context<Self>) {
+        let Some(workspace) = self.workspace.upgrade() else {
+            return;
+        };
+        let pill_id = cx.entity_id();
+        let hidden = self.label(cx).is_none();
+        let status_bar = workspace.read(cx).status_bar().clone();
+        status_bar.update(cx, |bar, cx| bar.set_item_hidden(pill_id, hidden, cx));
     }
 
     /// Whether the release popover is open.
@@ -393,6 +406,7 @@ pub fn add_pill(workspace: &WeakEntity<Workspace>, cx: &mut App) -> Option<Entit
             .status_bar()
             .update(cx, |bar, cx| bar.add_right_item(pill.clone(), cx));
     });
+    pill.update(cx, |pill, cx| pill.sync_slot(cx));
     cx.default_global::<PillWiring>().registered.push(id);
     Some(pill)
 }
@@ -417,3 +431,7 @@ mod date_tests;
 #[cfg(test)]
 #[path = "update_pill_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "update_pill_slot_tests.rs"]
+mod slot_tests;

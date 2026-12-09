@@ -68,9 +68,8 @@ pub(super) fn source_path_text(source: &DescriptorSource) -> String {
 /// path that climbs out with `..` is refused: workspace files are untrusted, and a
 /// relative path means "in the workspace".
 ///
-/// `Decision:` an absolute path is still read as written — the field is typed by hand
-/// and there is no file dialog to tell a typed path from a planted one; such a file is
-/// parsed for its definitions, never sent.
+/// `Decision:` an absolute path is read as written when typed in the tab; one read from a
+/// workspace file must first resolve inside the workspace ([`confine`]).
 fn resolve_path(path: &str, root: Option<&Path>) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
     if path.is_relative()
@@ -146,6 +145,36 @@ fn file_source(
     }
 }
 
+/// Refuse a path of `source` that resolves outside `root` once symlinks are followed:
+/// a workspace file is untrusted, and its paths must not read the rest of the disk. A
+/// path that does not exist is left for the load to report. File IO: background only.
+pub(super) fn confine(source: &descriptors::DescriptorSource, root: &Path) -> Result<(), String> {
+    let root = std::fs::canonicalize(root).map_err(|error| {
+        format!(
+            "Couldn't resolve the workspace folder {}: {error}",
+            root.display()
+        )
+    })?;
+    let paths: Vec<&PathBuf> = match source {
+        descriptors::DescriptorSource::ProtoFiles {
+            files,
+            import_paths,
+        } => files.iter().chain(import_paths).collect(),
+        descriptors::DescriptorSource::DescriptorSet { path } => vec![path],
+    };
+    for path in paths {
+        if let Ok(resolved) = std::fs::canonicalize(path)
+            && !resolved.starts_with(&root)
+        {
+            return Err(format!(
+                "{} is outside the workspace. Edit the path to load it from there.",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The input message type of `service/method` in `pool`.
 pub(super) fn input_descriptor(
     pool: &DescriptorPool,
@@ -160,7 +189,11 @@ pub(super) fn input_descriptor(
 
 /// What a load reads: files on the background executor, or the server over the network.
 enum Load {
-    Files(descriptors::DescriptorSource),
+    Files {
+        source: descriptors::DescriptorSource,
+        /// The workspace the paths must stay inside, for paths read from its file.
+        confine_to: Option<PathBuf>,
+    },
     Reflection {
         request: Box<GrpcRequest>,
         network: NetworkSettings,
@@ -221,7 +254,12 @@ impl GrpcEditor {
             }
         };
         let load = match source {
-            Some(source) => Load::Files(source),
+            Some(source) => Load::Files {
+                source,
+                confine_to: (!self.paths_confirmed)
+                    .then(|| self.workspace_root.clone())
+                    .flatten(),
+            },
             None => {
                 if self.draft.target.trim().is_empty() {
                     self.descriptors = Descriptors::Idle;
@@ -251,8 +289,11 @@ impl GrpcEditor {
                 cx.background_executor().timer(delay).await;
             }
             let result = match load {
-                Load::Files(source) => {
+                Load::Files { source, confine_to } => {
                     cx.background_spawn(async move {
+                        if let Some(root) = confine_to {
+                            confine(&source, &root).map_err(|message| (message, false))?;
+                        }
                         descriptors::load(&source).map_err(|error| (error.to_string(), false))
                     })
                     .await
@@ -347,3 +388,7 @@ impl GrpcEditor {
 #[cfg(test)]
 #[path = "grpc_descriptors_confine_tests.rs"]
 mod confine_tests;
+
+#[cfg(test)]
+#[path = "grpc_descriptors_outside_tests.rs"]
+mod outside_tests;
