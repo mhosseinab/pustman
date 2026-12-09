@@ -199,7 +199,7 @@ pub enum ExplorerState {
 /// One drawn row of the tree.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExplorerRow {
-    /// A root operation type: "QUERY 4 fields", or "MUTATION none".
+    /// A root operation type and how many root fields it has, read as "QUERY 4".
     Section { label: SharedString, count: usize },
     /// A field; `key` is its path, `Query/country/languages`.
     Field {
@@ -1129,7 +1129,20 @@ impl GraphQlExplorer {
         cx.emit(ExplorerEvent::Insert(text));
     }
 
+    /// Whether the keyboard is in the argument value box, where Up and Down belong to
+    /// the text being typed, not the tree.
+    fn typing_argument_value(&self, window: &Window, cx: &App) -> bool {
+        self.argument_value
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx)
+    }
+
     fn select_next(&mut self, _: &SelectNext, window: &mut Window, cx: &mut Context<Self>) {
+        if self.typing_argument_value(window, cx) {
+            cx.propagate();
+            return;
+        }
         if self.search.read(cx).focus_handle(cx).is_focused(window) {
             if !self.rows.is_empty() {
                 window.focus(&self.focus_handle, cx);
@@ -1139,7 +1152,11 @@ impl GraphQlExplorer {
         self.move_selection(1, cx);
     }
 
-    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
+    fn select_previous(&mut self, _: &SelectPrevious, window: &mut Window, cx: &mut Context<Self>) {
+        if self.typing_argument_value(window, cx) {
+            cx.propagate();
+            return;
+        }
         self.move_selection(-1, cx);
     }
 
@@ -2556,3 +2573,7 @@ mod sticky_tests;
 #[cfg(test)]
 #[path = "graphql_explorer_arguments_tests.rs"]
 mod arguments_tests;
+
+#[cfg(test)]
+#[path = "graphql_explorer_value_box_keys_tests.rs"]
+mod value_box_keys_tests;

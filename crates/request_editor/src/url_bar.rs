@@ -3,16 +3,14 @@
 //!
 //! `Decision:` the method dropdown composes the `ui` [`Button`] and [`ContextMenu`]
 //! primitives — the constraint — instead of a popover-menu primitive `crates/ui`
-//! does not have yet. While it is open it is drawn in a [`gpui::deferred`] floating
-//! layer anchored under the trigger and snapped to the window edge, so it is never
+//! does not have yet. While it is open it is drawn by the shared [`floating_menu`]
+//! layer, anchored under the trigger and snapped to the window edge, so it is never
 //! clipped by the editor below it and never leaves the window.
 
 use std::sync::Arc;
 
 use api_model::Method;
-use gpui::{
-    Anchor, AnyElement, Entity, EventEmitter, Focusable, Subscription, Window, anchored, deferred,
-};
+use gpui::{AnyElement, Entity, EventEmitter, Focusable, Subscription, Window};
 use text_input::{TextInput, TextInputEvent};
 use ui::components::context_menu::ContextMenuEvent;
 use ui::prelude::*;
@@ -432,21 +430,11 @@ impl UrlBar {
             .rounded_l_sm()
             .bg(cx.theme().colors().editor_background)
             .child(control)
-            .children(self.method_menu.clone().map(|menu| {
-                div()
-                    .absolute()
-                    .top(px_to_rems(URL_ROW_HEIGHT_PX))
-                    .left_0()
-                    .child(
-                        deferred(
-                            anchored()
-                                .anchor(Anchor::TopLeft)
-                                .snap_to_window_with_margin(DynamicSpacing::Base04.px(cx))
-                                .child(menu),
-                        )
-                        .with_priority(1),
-                    )
-            }))
+            .children(floating_menu(
+                &self.method_menu,
+                px_to_rems(URL_ROW_HEIGHT_PX),
+                cx,
+            ))
             .into_any_element()
     }
 

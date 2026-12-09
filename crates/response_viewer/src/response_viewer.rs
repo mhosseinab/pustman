@@ -51,7 +51,7 @@ mod timeline;
 
 pub use body_view::{BodyEvent, BodyView};
 pub use cookies_tab::{CookiesTab, ParsedCookie};
-pub use event_stream_view::EventStreamView;
+pub use event_stream_view::{EventStreamView, StreamClosed};
 pub use headers_view::{HeaderRow, HeadersView};
 pub use save_body::write_body;
 pub use status_line::StatusLine;
@@ -145,6 +145,8 @@ pub struct ResponseView {
     /// The body pane's events and the subscription carrying them — re-pointed at the
     /// rebuilt pane in [`Self::clear`].
     _body_subscription: Subscription,
+    /// The shown event stream's close, which fills in the status line's Time and Size.
+    _event_stream_subscription: Option<Subscription>,
     _tab_bar_subscription: Subscription,
 }
 
@@ -175,6 +177,7 @@ impl ResponseView {
             graphql_errors_task: None,
             grpc: None,
             _body_subscription,
+            _event_stream_subscription: None,
             _tab_bar_subscription,
         }
     }
@@ -214,6 +217,10 @@ impl ResponseView {
                 None
             }
         };
+        self._event_stream_subscription = self
+            .event_stream
+            .as_ref()
+            .map(|events| cx.subscribe(events, Self::on_stream_closed));
         self.sse_pane = match (&response.body, &self.event_stream) {
             (ResponseBody::EventStream(stream), Some(events)) => {
                 let (stream, events) = (stream.clone(), events.clone());
@@ -321,6 +328,7 @@ impl ResponseView {
         self.graphql_errors = None;
         self.graphql_errors_task = None;
         self.event_stream = None;
+        self._event_stream_subscription = None;
         self.sse_pane = None;
         // The failure replaces the response: Save body and Copy body must not act on
         // the bytes of the response it replaced.
@@ -348,6 +356,7 @@ impl ResponseView {
         self.status_line = None;
         self.response = None;
         self.event_stream = None;
+        self._event_stream_subscription = None;
         self.sse_pane = None;
         self.error = None;
         self.failed_send = None;
@@ -451,6 +460,24 @@ impl ResponseView {
             return;
         };
         status_line.set_body_size(*len);
+        cx.notify();
+    }
+}
+
+impl ResponseView {
+    /// The shown stream closed: its duration and byte count fill the status line's
+    /// Time and Size, which stayed unmeasured while it ran.
+    fn on_stream_closed(
+        &mut self,
+        _events: Entity<EventStreamView>,
+        closed: &StreamClosed,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(status_line) = &mut self.status_line else {
+            return;
+        };
+        status_line.set_total(closed.elapsed);
+        status_line.set_body_size(closed.received);
         cx.notify();
     }
 }

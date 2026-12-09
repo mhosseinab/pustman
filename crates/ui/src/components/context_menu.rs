@@ -252,18 +252,7 @@ impl ContextMenu {
         label: impl Into<SharedString>,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let label = label.into();
-        let key = self.unique_key(&label);
-        self.items.push(MenuItem::Entry {
-            key,
-            label,
-            color: None,
-            hint: None,
-            disabled: false,
-            on_click: Some(Rc::new(on_click)),
-        });
-        // The highlight starts on the first entry that can be run.
-        self.selected = self.first_enabled_entry();
+        self.push_entry(label.into(), None, Rc::new(on_click));
         self
     }
 
@@ -287,19 +276,24 @@ impl ContextMenu {
         color: Color,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let label = label.into();
+        self.push_entry(label.into(), Some(color), Rc::new(on_click));
+        self
+    }
+
+    /// Append a runnable entry: the one bookkeeping [`Self::entry`] and
+    /// [`Self::colored_entry`] share.
+    fn push_entry(&mut self, label: SharedString, color: Option<Color>, on_click: ClickHandler) {
         let key = self.unique_key(&label);
         self.items.push(MenuItem::Entry {
             key,
             label,
-            color: Some(color),
+            color,
             hint: None,
             disabled: false,
-            on_click: Some(Rc::new(on_click)),
+            on_click: Some(on_click),
         });
         // The highlight starts on the first entry that can be run.
         self.selected = self.first_enabled_entry();
-        self
     }
 
     /// An entry that is shown but can never run — it is grayed out and the keyboard steps
