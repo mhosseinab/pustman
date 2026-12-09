@@ -2306,3 +2306,7 @@ mod accessible_label_tests;
 #[cfg(test)]
 #[path = "input_stale_hit_test_tests.rs"]
 mod stale_hit_test_tests;
+
+#[cfg(test)]
+#[path = "input_masked_astral_tests.rs"]
+mod masked_astral_tests;
