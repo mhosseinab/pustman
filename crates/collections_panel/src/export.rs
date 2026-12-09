@@ -421,6 +421,14 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
     temp.write_all(bytes)
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
+    // A replaced file keeps its mode: the temp file starts private (0600), and a shared
+    // export the user had opened up must not silently close again. A new file stays
+    // private — it may carry credentials.
+    if let Ok(existing) = std::fs::metadata(target) {
+        temp.as_file()
+            .set_permissions(existing.permissions())
+            .map_err(|error| format!("could not write {}: {error}", target.display()))?;
+    }
     temp.as_file()
         .sync_all()
         .map_err(|error| format!("could not write {}: {error}", target.display()))?;
@@ -462,3 +470,7 @@ mod extended_auth_tests;
 #[cfg(test)]
 #[path = "export_literal_scan_tests.rs"]
 mod literal_scan_tests;
+
+#[cfg(all(test, unix))]
+#[path = "export_permissions_tests.rs"]
+mod permissions_tests;
