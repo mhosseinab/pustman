@@ -387,9 +387,11 @@ const LOCALS_PARTIAL_NOTE: &str = "some local values may have changed";
 const LOCALS_SAVED_NOTE: &str = "the local values were saved";
 
 /// What a removal that could not run after the save landed is reported with: the save
-/// itself is complete and only an orphaned entry is left behind (module docs). Shown as
-/// a workspace toast after the editor closes.
-const REMOVE_FAILED_MESSAGE: &str = "The variables were saved, but an old keychain entry could not be removed and is left in the OS keychain: ";
+/// itself is complete, but the value the user cleared, renamed away, made plain or
+/// deleted is still stored (module docs). Shown as a workspace toast after the editor
+/// closes.
+const REMOVE_FAILED_MESSAGE: &str =
+    "The variables were saved, but a secret value you removed is still stored in the OS keychain: ";
 
 /// What a tab whose fields changed while its save ran says when the save lands: it
 /// stays open on those changes instead of closing on them.
