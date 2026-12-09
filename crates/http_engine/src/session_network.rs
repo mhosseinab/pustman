@@ -34,7 +34,7 @@ use tower_service::Service;
 use url::Url;
 
 use crate::client_identity::{
-    blocking, certificate_for, load_identity_der, load_root_ders, refuse_https_proxy,
+    blocking, certificate_for_url, load_identity_der, load_root_ders, refuse_https_proxy,
     source_file,
 };
 use crate::error::TransportError;
@@ -336,9 +336,7 @@ pub async fn tls_config(
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoVerification(provider)))
     };
-    let certificate = url
-        .host_str()
-        .and_then(|host| certificate_for(&settings.network, host));
+    let certificate = certificate_for_url(&settings.network, &url);
     let mut config = match certificate {
         Some(certificate) => {
             refuse_https_proxy(settings, &url)?;

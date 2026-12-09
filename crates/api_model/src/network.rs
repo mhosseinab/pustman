@@ -180,17 +180,27 @@ pub enum ClientCertificateKind {
 pub struct ClientCertificate {
     /// `api.example.com` covers that host alone; `*.example.com` covers exactly one label
     /// under it (`api.example.com`, not `a.b.example.com` nor `example.com` itself, RFC
-    /// 6125 §6.4.3). A wildcard never covers an IP address.
+    /// 6125 §6.4.3). A wildcard never covers an IP address. An optional `:port`
+    /// (`api.example.com:8443`, `[::1]:8443`) narrows the pattern to that port, the
+    /// scheme's default port included (`:443` covers `https://api.example.com`).
     pub host_pattern: String,
     #[serde(flatten)]
     pub kind: ClientCertificateKind,
 }
 
 impl ClientCertificate {
-    /// Whether this certificate's pattern covers `host` (already normalized): `Some(true)`
-    /// exactly, `Some(false)` by its wildcard, `None` not at all.
-    fn covers(&self, host: &str) -> Option<bool> {
-        let pattern = normalize_host(&self.host_pattern);
+    /// Whether this certificate's pattern covers `host` (already normalized) on `port`:
+    /// `Some(true)` exactly, `Some(false)` by its wildcard, `None` not at all. A pattern
+    /// naming a port covers only a known port equal to it.
+    fn covers(&self, host: &str, port: Option<u16>) -> Option<bool> {
+        let (pattern, pattern_port) = split_port(&normalize_host(&self.host_pattern));
+        if pattern_port.is_some() && pattern_port != port {
+            return None;
+        }
+        Self::host_covers(&pattern, host)
+    }
+
+    fn host_covers(pattern: &str, host: &str) -> Option<bool> {
         match pattern.strip_prefix("*.") {
             Some(domain) => {
                 if domain.is_empty() || strip_brackets(host).parse::<IpAddr>().is_ok() {
@@ -225,19 +235,55 @@ impl NetworkSettings {
     /// label, so only one wildcard domain can cover a host and there is no deeper match
     /// to rank. The send path presents exactly this certificate.
     pub fn certificate_for(&self, host: &str) -> Option<&ClientCertificate> {
+        self.certificate_for_address(host, None)
+    }
+
+    /// [`NetworkSettings::certificate_for`] for a connection to `host` on `port` (`None`
+    /// when unknown): a pattern that names a port covers only that port. An exact host
+    /// still wins over a wildcard; at the same exactness, a pattern naming the port wins
+    /// over one that does not, then the earliest listed.
+    pub fn certificate_for_address(
+        &self,
+        host: &str,
+        port: Option<u16>,
+    ) -> Option<&ClientCertificate> {
         let host = normalize_host(host);
         if host.is_empty() {
             return None;
         }
-        let mut wildcard = None;
+        let mut best: Option<((bool, bool), &ClientCertificate)> = None;
         for certificate in &self.client_certificates {
-            match certificate.covers(&host) {
-                Some(true) => return Some(certificate),
-                Some(false) if wildcard.is_none() => wildcard = Some(certificate),
-                _ => {}
+            let Some(exact) = certificate.covers(&host, port) else {
+                continue;
+            };
+            let names_port = split_port(&normalize_host(&certificate.host_pattern))
+                .1
+                .is_some();
+            let rank = (exact, names_port);
+            if best.is_none_or(|(best_rank, _)| rank > best_rank) {
+                best = Some((rank, certificate));
             }
         }
-        wildcard
+        best.map(|(_, certificate)| certificate)
+    }
+}
+
+/// A host pattern and the port it names, if any: `host:443`, `[::1]:443`. A bare IPv6
+/// address (`::1`) names no port: its colons are the address's own.
+fn split_port(pattern: &str) -> (String, Option<u16>) {
+    if let Some(rest) = pattern.strip_prefix('[')
+        && let Some((address, after)) = rest.split_once(']')
+    {
+        let port = after.strip_prefix(':').and_then(|port| port.parse().ok());
+        // Kept in brackets: the host compared against is a URL's, which brackets IPv6.
+        return (format!("[{address}]"), port);
+    }
+    match pattern.rsplit_once(':') {
+        Some((host, port)) if !host.contains(':') => match port.parse::<u16>() {
+            Ok(port) => (host.to_string(), Some(port)),
+            Err(_) => (pattern.to_string(), None),
+        },
+        _ => (pattern.to_string(), None),
     }
 }
 
@@ -249,3 +295,7 @@ fn normalize_host(host: &str) -> String {
 #[cfg(test)]
 #[path = "network_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "network_port_tests.rs"]
+mod port_tests;

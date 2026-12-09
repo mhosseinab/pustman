@@ -42,15 +42,27 @@ use crate::error::TransportError;
 use crate::proxy::{self, network_secret_key};
 use crate::request::SendSettings;
 
-/// The client certificate configured for `host`, if any: [`NetworkSettings::certificate_for`],
-/// the one rule set the settings and the send path share. A client certificate is only
-/// ever presented to a host its pattern covers under RFC 6125 §6.4.3 — the wildcard is
-/// exactly one label, and never an IP address.
+/// The client certificate configured for `host` on an unknown port, if any:
+/// [`NetworkSettings::certificate_for`], the one rule set the settings and the send path
+/// share. A client certificate is only ever presented to a host its pattern covers under
+/// RFC 6125 §6.4.3 — the wildcard is exactly one label, and never an IP address. The send
+/// path asks by URL ([`certificate_for_url`]); this host-only form serves the tests.
+#[cfg(test)]
 pub(crate) fn certificate_for<'a>(
     network: &'a NetworkSettings,
     host: &str,
 ) -> Option<&'a ClientCertificate> {
     network.certificate_for(host)
+}
+
+/// The client certificate configured for `url`'s host and port, if any:
+/// [`NetworkSettings::certificate_for_address`] with the URL's port, the scheme's default
+/// when it names none, so a pattern naming a port covers that port only.
+pub(crate) fn certificate_for_url<'a>(
+    network: &'a NetworkSettings,
+    url: &Url,
+) -> Option<&'a ClientCertificate> {
+    network.certificate_for_address(url.host_str()?, url.port_or_known_default())
 }
 
 /// The TLS material one client is built with: part of the client cache key.
@@ -215,9 +227,7 @@ impl SendTls {
                 roots,
             });
         }
-        let certificate = url
-            .host_str()
-            .and_then(|host| certificate_for(&settings.network, host));
+        let certificate = certificate_for_url(&settings.network, url);
         let identity = match certificate {
             Some(certificate) => {
                 refuse_https_proxy(settings, url)?;
