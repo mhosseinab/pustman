@@ -956,12 +956,14 @@ impl StoredSecrets {
             .contains(key)
     }
 
-    /// Fold `writes` — one entry set or removed per key — into the cell in place;
-    /// whether that changed it.
+    /// Fold `writes` — entries set or removed, oldest first — into the cell in place;
+    /// whether that changed it. Only each key's last write counts, so a set and a
+    /// removal of the same key cancel out instead of reporting a change.
     fn apply_writes(&self, writes: impl IntoIterator<Item = (SecretKey, bool)>) -> bool {
+        let last_writes: HashMap<SecretKey, bool> = writes.into_iter().collect();
         let mut stored = self.0.write().unwrap_or_else(PoisonError::into_inner);
         let mut changed = false;
-        for (key, is_stored) in writes {
+        for (key, is_stored) in last_writes {
             changed |= if is_stored {
                 stored.insert(key)
             } else {
@@ -2099,3 +2101,7 @@ fn scopes_for(
 #[cfg(test)]
 #[path = "scope_wiring_target_tests.rs"]
 mod target_tests;
+
+#[cfg(test)]
+#[path = "scope_wiring_stored_secrets_tests.rs"]
+mod stored_secrets_tests;
