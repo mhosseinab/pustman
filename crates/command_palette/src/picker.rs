@@ -153,6 +153,7 @@ impl<D: PickerDelegate> Picker<D> {
         let placeholder = delegate.placeholder_text();
         let query = cx.new(|cx| {
             TextInput::new(window, cx)
+                .with_accessible_label(placeholder.clone())
                 .with_placeholder(placeholder)
                 .without_focus_ring()
                 .without_horizontal_padding()
@@ -409,6 +410,7 @@ impl<D: PickerDelegate> Render for Picker<D> {
                                 SharedString::new_static("match-list"),
                             ))
                             .role(Role::ListBox)
+                            .aria_label(self.delegate.placeholder_text())
                             .w_full()
                             .h(list_height)
                             .child(list),
@@ -433,3 +435,7 @@ mod tests;
 #[cfg(test)]
 #[path = "picker_empty_tests.rs"]
 mod empty_tests;
+
+#[cfg(test)]
+#[path = "picker_accessible_label_tests.rs"]
+mod accessible_label_tests;

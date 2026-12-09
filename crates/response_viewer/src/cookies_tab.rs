@@ -29,10 +29,9 @@
 //! id, which is derived from it instead.
 
 use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
 use std::fmt;
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::hash::{BuildHasher as _, RandomState};
+use std::sync::{Arc, LazyLock};
 
 use cookie_store::RawCookie;
 use http_engine::Header;
@@ -299,10 +298,12 @@ impl fmt::Debug for ParsedCookie {
 /// must not surface (PRD §7). The same header keeps the same digest — a row's identity
 /// survives scrolling and re-renders — while two different headers get two different
 /// ones, and neither is readable back to the text.
+///
+/// The hasher is keyed once per process: an unkeyed hash of a short cookie header could
+/// be brute-forced back from the id.
 fn header_digest(text: &str) -> String {
-    let mut hasher = DefaultHasher::new();
-    text.hash(&mut hasher);
-    format!("{:x}", hasher.finish())
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    format!("{:x}", KEY.hash_one(text))
 }
 
 /// Every `Set-Cookie` header in `headers` (name matched case-insensitively), parsed into

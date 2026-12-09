@@ -46,7 +46,6 @@ websocket_client.workspace = true
 grpc_client.workspace = true
 prost-reflect.workspace = true
 settings.workspace = true
-tonic.workspace = true
 
 [dev-dependencies]
 settings.workspace = true

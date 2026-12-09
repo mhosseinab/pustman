@@ -369,6 +369,18 @@ impl ConsolePanel {
         cx.notify();
     }
 
+    /// Expand or fold the entry `entry_id` names. An entry that left the buffer since it
+    /// was drawn clears the expansion rather than expand whatever sits at its old index.
+    fn toggle_entry(&mut self, entry_id: Option<ConsoleEntryId>, cx: &mut Context<Self>) {
+        match entry_id.and_then(|id| cx.global::<ConsoleStore>().index_of(id)) {
+            Some(entry_index) => self.toggle_expanded(entry_index, cx),
+            None => {
+                self.clear_expansion();
+                cx.notify();
+            }
+        }
+    }
+
     fn toggle_expanded(&mut self, entry_index: usize, cx: &mut Context<Self>) {
         if self.expanded == Some(entry_index) {
             self.clear_expansion();
@@ -461,7 +473,12 @@ impl ConsolePanel {
                 Some(handle) => row.track_focus(handle),
                 None => row.focusable().tab_stop(true),
             })
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle_expanded(entry_index, cx)))
+            .on_click({
+                // The click names the entry drawn, not its index: an eviction between
+                // this frame and the click shifts every index.
+                let entry_id = cx.global::<ConsoleStore>().id_at(entry_index);
+                cx.listener(move |this, _, _, cx| this.toggle_entry(entry_id, cx))
+            })
             .child(
                 Icon::new(level_icon(entry.level))
                     .size(IconSize::Small)
@@ -1165,3 +1182,7 @@ mod clear_confirm_tests;
 #[cfg(test)]
 #[path = "panel_export_har_tests.rs"]
 mod export_har_tests;
+
+#[cfg(test)]
+#[path = "panel_stale_click_tests.rs"]
+mod stale_click_tests;

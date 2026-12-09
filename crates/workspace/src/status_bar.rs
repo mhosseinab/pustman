@@ -22,6 +22,9 @@ pub(crate) const STATUS_BAR_HEIGHT_PX: f32 = 28.;
 pub struct StatusBar {
     left_items: Vec<AnyView>,
     right_items: Vec<AnyView>,
+    /// Items that have nothing to show right now ([`Self::set_item_hidden`]). They keep
+    /// their place but are left out of the row, so they take no slot and no gap.
+    hidden: Vec<EntityId>,
 }
 
 impl StatusBar {
@@ -30,6 +33,7 @@ impl StatusBar {
         Self {
             left_items: Vec::new(),
             right_items: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 
@@ -43,6 +47,34 @@ impl StatusBar {
     pub fn add_right_item(&mut self, view: impl Into<AnyView>, cx: &mut Context<Self>) {
         self.right_items.push(view.into());
         cx.notify();
+    }
+
+    /// Hide or show the item `entity_id`. A hidden item keeps its place among the
+    /// others, so showing it again puts it back where it was added.
+    pub fn set_item_hidden(&mut self, entity_id: EntityId, hidden: bool, cx: &mut Context<Self>) {
+        let is_hidden = self.hidden.contains(&entity_id);
+        if hidden == is_hidden {
+            return;
+        }
+        if hidden {
+            self.hidden.push(entity_id);
+        } else {
+            self.hidden.retain(|id| *id != entity_id);
+        }
+        cx.notify();
+    }
+
+    /// Whether the item `entity_id` is hidden ([`Self::set_item_hidden`]).
+    pub fn is_item_hidden(&self, entity_id: EntityId) -> bool {
+        self.hidden.contains(&entity_id)
+    }
+
+    /// The items on one side that are shown right now.
+    fn shown<'a>(&'a self, items: &'a [AnyView]) -> impl Iterator<Item = AnyView> + 'a {
+        items
+            .iter()
+            .filter(|item| !self.hidden.contains(&item.entity_id()))
+            .cloned()
     }
 
     /// The items anchored to the left, in the order they were added.
@@ -77,7 +109,7 @@ impl Render for StatusBar {
                     .min_w_0()
                     .overflow_hidden()
                     .gap(DynamicSpacing::Base04.rems(cx))
-                    .children(self.left_items.iter().cloned().map(status_item)),
+                    .children(self.shown(&self.left_items).map(status_item)),
             )
             // Push the right-side items to the far edge.
             .child(h_flex().flex_1())
@@ -87,7 +119,7 @@ impl Render for StatusBar {
                     .min_w_0()
                     .overflow_hidden()
                     .gap(DynamicSpacing::Base04.rems(cx))
-                    .children(self.right_items.iter().cloned().map(status_item)),
+                    .children(self.shown(&self.right_items).map(status_item)),
             )
     }
 }
@@ -108,3 +140,7 @@ fn status_item(item: AnyView) -> impl IntoElement {
 pub(crate) fn status_item_selector(entity_id: EntityId) -> String {
     format!("status-item-{entity_id}")
 }
+
+#[cfg(test)]
+#[path = "status_bar_hidden_tests.rs"]
+mod hidden_tests;

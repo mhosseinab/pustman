@@ -170,7 +170,8 @@ pub enum WebSocketOpcode {
 }
 
 impl WebSocketOpcode {
-    fn as_str(self) -> &'static str {
+    /// The opcode's lowercase name, as the export and the message log spell it.
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Continuation => "continuation",
             Self::Text => "text",
@@ -266,6 +267,14 @@ impl fmt::Debug for CloseReason {
 }
 
 impl SessionEvent {
+    /// The message this event carries, when it is a sent or received one.
+    pub fn message(&self) -> Option<&Message> {
+        match self {
+            Self::Sent(message) | Self::Received(message) => Some(message),
+            _ => None,
+        }
+    }
+
     /// This event with every credential header and URL password masked and every occurrence
     /// of a known secret removed from text: the form any stored or exported event takes.
     /// Binary payloads are kept as they are; masking text inside arbitrary bytes would
