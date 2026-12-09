@@ -528,8 +528,15 @@ impl GraphQlEditor {
 
     /// The scopes every field highlights against and the send resolves with.
     pub fn set_scopes(&mut self, scopes: ScopeStack, cx: &mut Context<Self>) {
+        let url = &self.draft.url;
+        let key_changed = crate::graphql_schema_bar::cache_url(url, &self.scopes)
+            != crate::graphql_schema_bar::cache_url(url, &scopes);
         self.scopes = Arc::new(scopes);
         self.refresh_highlights(cx);
+        // Another environment is another endpoint: show the schema cached for it.
+        if key_changed {
+            self.load_cached_schema(cx);
+        }
     }
 
     /// Where the send's secret values come from (the HTTP editor's `SecretSources`).
