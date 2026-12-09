@@ -154,8 +154,12 @@ impl RenderOnce for SetSecretRow {
                         let button_id = child_id(&panel, format!("set-{name}"));
                         let button_focus = button_focus(&button_id, cx);
                         div().debug_selector(move || selector).child(
+                            // A real, full-size button: it is the panel's remedy, and a
+                            // compact one read as plain text smaller than the fix above.
                             Button::new(button_id, set_label(name))
-                                .size(ButtonSize::Compact)
+                                .size(ButtonSize::Medium)
+                                .style(ButtonStyle::Outlined)
+                                .start_icon(Icon::new(IconName::Key))
                                 .tooltip(Tooltip::text(set_tooltip(name)))
                                 .when_some(button_focus, |button, focus| button.focus_handle(focus))
                                 .on_click(move |_event, window, cx| {
@@ -176,7 +180,8 @@ impl RenderOnce for SetSecretRow {
                                 .debug_selector(|| RESEND_BUTTON_SELECTOR.to_owned())
                                 .child(
                                     Button::new(child_id(&base, "resend"), RESEND_LABEL)
-                                        .size(ButtonSize::Compact)
+                                        .size(ButtonSize::Medium)
+                                        .style(ButtonStyle::Filled)
                                         .tooltip(Tooltip::text("Send the request again"))
                                         .on_click(|_event, window, cx| resend(window, cx)),
                                 ),

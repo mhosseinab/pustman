@@ -686,8 +686,10 @@ fn render_entry<T: VariableLineHost>(
                             SharedString::from(format!("variable-fix-{}", entry.name)),
                             label,
                         )
-                        .style(ButtonStyle::Transparent)
-                        .label_color(Color::Accent)
+                        // A real button, not a link: it is the fix, so it reads and
+                        // takes focus like one.
+                        .style(ButtonStyle::Outlined)
+                        .size(ButtonSize::Default)
                         .tooltip(Tooltip::text(tooltip))
                         .on_click(cx.listener(
                             move |editor, _event, window, cx| {
