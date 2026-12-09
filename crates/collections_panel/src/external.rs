@@ -74,6 +74,18 @@ pub(crate) fn live_feeds(cx: &App) -> usize {
         .map_or(0, |feeds| feeds.by_tree.len())
 }
 
+/// The failure toast each live feed has showing — what a test closes by hand.
+#[cfg(test)]
+pub(crate) fn failure_toasts(cx: &App) -> Vec<usize> {
+    cx.try_global::<Feeds>().map_or_else(Vec::new, |feeds| {
+        feeds
+            .by_tree
+            .values()
+            .filter_map(|entry| entry._feed.read(cx).problem_toast)
+            .collect()
+    })
+}
+
 /// Re-read `root`'s workspace. One door for the feed's reads, so the lifecycle tests
 /// can count them (the injected-failure seam's shape).
 fn read_workspace(root: &Path) -> Result<WorkspaceSnapshot, OpenError> {
@@ -184,6 +196,9 @@ struct TreeFeed {
     read_failed: bool,
     /// The failure toast's dismissal handle, while one is showing.
     problem_toast: Option<usize>,
+    /// Hears the window's toast stack, so a failure toast the user closes by hand
+    /// re-arms the report: a failure that continues after that is shown again.
+    toast_dismissals: Option<Subscription>,
     /// Kept so the open events keep reaching [`Self::on_open_event`] (AGENTS.md).
     _opened: Subscription,
 }
@@ -204,6 +219,7 @@ impl TreeFeed {
             pump: None,
             read_failed: false,
             problem_toast: None,
+            toast_dismissals: None,
             _opened: opened,
         };
         feed.follow(cx);
@@ -367,6 +383,7 @@ impl TreeFeed {
                         Severity::Error,
                         cx,
                     );
+                    self.follow_toast_dismissals(cx);
                 }
                 true
             }
@@ -418,6 +435,36 @@ impl TreeFeed {
                 None
             }
         }
+    }
+
+    /// Listen for the failure toast leaving the stack by the user's hand: the streak's
+    /// one report is then spent, and the next failed read reports again.
+    fn follow_toast_dismissals(&mut self, cx: &mut Context<Self>) {
+        if self.toast_dismissals.is_some() {
+            return;
+        }
+        let toasts = cx
+            .with_window(self.tree.entity_id(), |window, cx| {
+                let Some(Some(workspace)) = window.root::<Workspace>() else {
+                    return None;
+                };
+                Some(workspace.read(cx).toasts().clone())
+            })
+            .flatten();
+        let Some(toasts) = toasts else {
+            // Handled: no window, no toast stack — the report was logged instead.
+            return;
+        };
+        self.toast_dismissals = Some(cx.subscribe(
+            &toasts,
+            |feed, _toasts, event: &ToastEvent, _cx| {
+                let ToastEvent::Dismissed { handle } = event;
+                if feed.problem_toast == Some(*handle) {
+                    feed.problem_toast = None;
+                    feed.read_failed = false;
+                }
+            },
+        ));
     }
 
     /// Take `toast` off this window's stack: the failure it reported is over.

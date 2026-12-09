@@ -1365,6 +1365,7 @@ version = "1.0.0-beta.6"
 dependencies = [
  "api_model",
  "environment_picker",
+ "futures",
  "gpui",
  "log",
  "pustman_actions",

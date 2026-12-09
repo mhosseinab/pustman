@@ -7,12 +7,14 @@
 //!
 //! `Decision:` the list is an app-wide [`Global`] refreshed when the local store lands,
 //! after every workspace open (each open records a row) and when the picker opens. The
-//! read runs on a background task (AGENTS.md › async) and a folder that no longer exists
-//! is left out. A failed refresh keeps the last list and marks it failed: the welcome's
-//! Recent list, the switcher and File › Open recent each say so ([`RECENT_READ_FAILED_LABEL`]).
-//! It is not toasted — it runs on its own at launch and nobody asked for it — but the
-//! picker (`workspace::OpenRecent`), which re-reads through [`reload_recent_workspaces`],
-//! toasts a failed read to the user who does ask.
+//! read runs on a background task (AGENTS.md › async), a folder that no longer exists
+//! is left out, and a folder is listed once however many rows name it (the newest row
+//! stands for it; each open also drops the older ones). A failed refresh keeps the last
+//! list and marks it failed: the welcome's Recent list, the switcher and File › Open
+//! recent each say so ([`RECENT_READ_FAILED_LABEL`]). It is not toasted — it runs on its
+//! own at launch and nobody asked for it — but the picker (`workspace::OpenRecent`),
+//! which re-reads through [`reload_recent_workspaces`], toasts a failed read to the user
+//! who does ask.
 //!
 //! `Decision:` an entry's name is the `name` in its folder's `pustman.json`, read with the
 //! same background stat (only that one field, never the whole workspace); a file without
@@ -20,6 +22,7 @@
 //! when it starts, and a read that lands after a newer one already did is dropped
 //! ([`land_read`]), so a slow read can never install a stale list (#332 review).
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -30,7 +33,8 @@ use gpui::{App, BorrowAppContext, Global, SharedString, Subscription, Task};
 use storage::LocalStore;
 
 use crate::workspace_open::{
-    OpenStore, WORKSPACE_FILE, WorkspaceOpen, WorkspaceOpenEvent, with_active_opener,
+    OpenStore, WORKSPACE_FILE, WorkspaceOpen, WorkspaceOpenEvent, canonical_folder,
+    with_active_opener,
 };
 
 #[cfg(test)]
@@ -294,10 +298,14 @@ fn read_existing_workspaces(store: &Arc<Mutex<LocalStore>>) -> Option<Vec<Recent
             .map(|recent| decode_recent_path(&recent.path))
             .collect()
     };
+    // Two rows can still name one folder (through a symlink, or with a trailing
+    // separator) when an older build recorded them: the newest row stands for it.
+    let mut seen = HashSet::new();
     Some(
         recorded
             .into_iter()
             .filter(|folder| folder.is_dir())
+            .filter(|folder| seen.insert(canonical_folder(folder)))
             .map(|path| {
                 let name = workspace_name(&path);
                 RecentEntry { path, name }
@@ -342,3 +350,7 @@ mod single_source_tests;
 #[cfg(test)]
 #[path = "recent_non_utf8_tests.rs"]
 mod non_utf8_tests;
+
+#[cfg(test)]
+#[path = "recent_same_folder_tests.rs"]
+mod same_folder_tests;

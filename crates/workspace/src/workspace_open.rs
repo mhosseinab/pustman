@@ -799,21 +799,45 @@ fn forget_recent(stored_path: &str, store: &Mutex<LocalStore>) -> bool {
 
 /// Record `root` as opened now in the recent list (REQ-WSP-05). `false` means the write
 /// failed and the caller shows [`RECENT_FAILURE_MESSAGE`]; no installed store is not a
-/// failure — recording is simply not wired yet (the module docs).
+/// failure — recording is simply not wired yet (the module docs). A row that names the
+/// same folder another way (through a symlink, or with a trailing separator) is
+/// replaced, so one folder is one recent entry; the path is recorded as it was opened.
 fn record_recent(root: &Path, store: Option<&Mutex<LocalStore>>) -> bool {
     let Some(store) = store else {
         return true;
     };
+    let path = encode_recent_path(root);
     let recent = RecentWorkspace {
-        path: encode_recent_path(root),
+        path: path.clone(),
         opened_at: OffsetDateTime::now_utc(),
     };
+    let canonical_root = canonical_folder(root);
     match store.lock() {
-        Ok(store) => store.recent_workspaces().insert(&recent).is_ok(),
+        Ok(store) => {
+            let recents = store.recent_workspaces();
+            // A row the same-folder check cannot read or drop stays: it is a duplicate
+            // row, not a lost one, and the list shows the folder once anyway.
+            for other in recents.list().unwrap_or_default() {
+                if other.path != path
+                    && canonical_folder(&decode_recent_path(&other.path)) == canonical_root
+                {
+                    recents.delete(&other.path).ok();
+                }
+            }
+            recents.insert(&recent).is_ok()
+        }
         // A poisoned lock means another writer panicked mid-row; the write is lost and
         // the caller says so.
         Err(_poisoned) => false,
     }
+}
+
+/// `folder` with symlinks, `.`/`..` and a trailing separator resolved: what tells two
+/// recent rows naming one folder apart from two folders. Only compared, never shown or
+/// stored. A folder that cannot be resolved stays as given. It touches the disk: callers
+/// run off the foreground thread.
+pub(crate) fn canonical_folder(folder: &Path) -> PathBuf {
+    std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 
 /// The recorded workspaces, most recent first (REQ-WSP-05): each stored path with the
@@ -844,3 +868,7 @@ fn inside_git_repository(root: &Path) -> bool {
     root.ancestors()
         .any(|directory| directory.join(".git").exists())
 }
+
+#[cfg(test)]
+#[path = "workspace_open_same_folder_tests.rs"]
+mod same_folder_tests;
