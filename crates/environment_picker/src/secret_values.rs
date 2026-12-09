@@ -299,3 +299,7 @@ mod failure_tests;
 #[cfg(test)]
 #[path = "secret_values_flip_tests.rs"]
 mod flip_tests;
+
+#[cfg(test)]
+#[path = "secret_values_rollback_delete_tests.rs"]
+mod rollback_delete_tests;
