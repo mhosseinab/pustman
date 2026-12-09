@@ -210,3 +210,7 @@ mod tests;
 #[cfg(test)]
 #[path = "highlights_insert_tests.rs"]
 mod insert_tests;
+
+#[cfg(test)]
+#[path = "highlights_empty_edit_tests.rs"]
+mod empty_edit_tests;

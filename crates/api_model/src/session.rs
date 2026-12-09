@@ -75,7 +75,8 @@ pub struct Message {
     pub at: u64,
     pub kind: SessionMessageKind,
     pub payload: Payload,
-    /// The payload's full size in bytes, also when only a prefix is held in memory.
+    /// The payload's full size in bytes, also when only a prefix is held in memory. After
+    /// redaction an inline payload's size is its redacted length.
     pub size: u64,
     pub fields: ProtocolFields,
 }
@@ -321,8 +322,16 @@ impl Message {
                 },
             }
         };
+        // An inline payload's size is its held length: the wire length would tell an
+        // export how long the masked secret was. A spilled one keeps the wire size; only
+        // its prefix is held.
+        let size = match &payload {
+            Payload::Inline(bytes) => u64::try_from(bytes.len()).unwrap_or(self.size),
+            Payload::Spilled { .. } => self.size,
+        };
         Self {
             payload,
+            size,
             fields: self.fields.redacted(secrets),
             ..*self
         }
@@ -504,3 +513,7 @@ fn close_json(reason: &CloseReason) -> Value {
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_size_tests.rs"]
+mod size_tests;

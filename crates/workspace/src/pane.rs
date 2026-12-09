@@ -4,8 +4,8 @@
 //! holds none.
 
 use gpui::{
-    AnyView, App, Context, Entity, EntityId, Focusable, IntoElement, ParentElement, Render,
-    Subscription, Window,
+    AnyView, App, Context, Entity, EntityId, FocusHandle, Focusable, IntoElement, ParentElement,
+    Render, Subscription, Window,
 };
 use ui::prelude::*;
 
@@ -36,6 +36,9 @@ pub struct Pane {
     pub(crate) tab_menu: Option<TabMenu>,
     /// A bulk close waiting on one tab's unsaved-changes prompt ([`crate::tab_menu`]).
     pub(crate) pending_bulk_close: Option<BulkClose>,
+    /// Where focus lands when a closed tab took the focused field with it, so it never
+    /// stays on a field that is no longer drawn.
+    pub(crate) focus_handle: FocusHandle,
 }
 
 impl Pane {
@@ -53,6 +56,7 @@ impl Pane {
             _tab_bar_subscription,
             tab_menu: None,
             pending_bulk_close: None,
+            focus_handle: cx.focus_handle(),
         }
     }
 
@@ -132,6 +136,7 @@ impl Render for Pane {
         let active_view = self.active_item().map(|item| item.to_any_view());
         v_flex()
             .id(PANE_ID)
+            .track_focus(&self.focus_handle)
             .flex_1()
             .h_full()
             .min_w_0()

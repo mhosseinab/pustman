@@ -154,3 +154,7 @@ mod dismiss_tests;
 #[cfg(test)]
 #[path = "new_menu_trigger_tests.rs"]
 mod trigger_tests;
+
+#[cfg(test)]
+#[path = "new_menu_keyboard_tests.rs"]
+mod keyboard_tests;

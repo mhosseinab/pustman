@@ -9257,6 +9257,7 @@ dependencies = [
  "storage",
  "tempfile",
  "text_input",
+ "theme",
  "thiserror 2.0.21",
  "time",
  "ui",
