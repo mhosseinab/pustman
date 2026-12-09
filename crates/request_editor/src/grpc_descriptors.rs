@@ -64,13 +64,30 @@ pub(super) fn source_path_text(source: &DescriptorSource) -> String {
     }
 }
 
-/// `path` as written, or under `root` when it is relative and there is one.
-fn resolve_path(path: &str, root: Option<&Path>) -> PathBuf {
+/// `path` as written, or under `root` when it is relative and there is one. A relative
+/// path that climbs out with `..` is refused: workspace files are untrusted, and a
+/// relative path means "in the workspace".
+///
+/// `Decision:` an absolute path is still read as written — the field is typed by hand
+/// and there is no file dialog to tell a typed path from a planted one; such a file is
+/// parsed for its definitions, never sent.
+fn resolve_path(path: &str, root: Option<&Path>) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
-    match root {
+    if path.is_relative()
+        && path
+            .components()
+            .any(|component| component == std::path::Component::ParentDir)
+    {
+        return Err(format!(
+            "{} leaves the workspace with \"..\" — use a path inside the workspace, or an \
+             absolute path",
+            path.display()
+        ));
+    }
+    Ok(match root {
         Some(root) if path.is_relative() => root.join(path),
         _ => path,
-    }
+    })
 }
 
 /// The file source `grpc_client` loads, with relative paths under `root`. `.proto`
@@ -91,11 +108,14 @@ fn file_source(
                     "Add the .proto files to load, e.g. protos/service.proto",
                 ));
             }
-            let files: Vec<PathBuf> = files.iter().map(|file| resolve_path(file, root)).collect();
-            let mut import_paths: Vec<PathBuf> = import_paths
+            let files = files
+                .iter()
+                .map(|file| resolve_path(file, root))
+                .collect::<Result<Vec<PathBuf>, String>>()?;
+            let mut import_paths = import_paths
                 .iter()
                 .map(|path| resolve_path(path, root))
-                .collect();
+                .collect::<Result<Vec<PathBuf>, String>>()?;
             if import_paths.is_empty() {
                 for parent in files.iter().filter_map(|file| file.parent()) {
                     if !import_paths.iter().any(|path| path == parent) {
@@ -120,7 +140,7 @@ fn file_source(
                 ));
             }
             Ok(Some(descriptors::DescriptorSource::DescriptorSet {
-                path: resolve_path(path.trim(), root),
+                path: resolve_path(path.trim(), root)?,
             }))
         }
     }
@@ -323,3 +343,7 @@ impl GrpcEditor {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "grpc_descriptors_confine_tests.rs"]
+mod confine_tests;

@@ -21,6 +21,7 @@ use crate::body::resolve_body_files;
 use crate::digest::{self, DigestCredentials, DigestRefusal};
 use crate::error::TransportError;
 use crate::event_stream::OpenStream;
+use crate::file_ref::{ConfirmedBodyFiles, check_body_files_confirmed};
 use crate::graphql::{self, GraphQlError, GraphQlSendInput};
 use crate::history::{HistoryDraft, HistoryRecorder};
 use crate::oauth2_grants::{TokenNetwork, request_token_on_network};
@@ -605,6 +606,7 @@ impl HttpClient {
     ) -> Task<Result<SendOutcome, PipelineError>> {
         let transport = self.transport.clone();
         let workspace_root = self.workspace_root.clone();
+        let confirmed_files = ConfirmedBodyFiles::snapshot(cx);
         let oauth2_tokens = self.oauth2_tokens.clone();
         // The send's own workspace — the one its editor is bound to — scopes its OAuth 2.0
         // token: the same key its history row records.
@@ -686,6 +688,15 @@ impl HttpClient {
                             oauth2,
                         } = prepared;
                         resolved.settings.network = network;
+                        if let Err(error) =
+                            check_body_files_confirmed(&resolved.body, &confirmed_files)
+                        {
+                            let error = PipelineError::Transport(error);
+                            if let Some(draft) = &recorded {
+                                draft.record_error(&request, &error, &secrets_used);
+                            }
+                            return Err(error);
+                        }
                         if let Some(root) = &workspace_root {
                             resolved.body = match resolve_body_files(resolved.body, root) {
                                 Ok(body) => body,

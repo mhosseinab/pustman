@@ -1,8 +1,69 @@
 //! Resolving body file references against the workspace root (REQ-HTTP-05).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use gpui::{App, Global};
+
 use crate::error::TransportError;
+use crate::request::{MultipartValue, RequestBody};
+
+/// The body file references the user confirmed this session: picked through the file
+/// dialog, or allowed from the "outside the workspace" confirm.
+///
+/// `Decision:` a reference that can leave the workspace — absolute, rooted or climbing
+/// with `..` — is read only once the user confirmed it. Imported collections and
+/// pulled workspace files are untrusted, and a stored path cannot say whether a person
+/// picked it or a file planted it, so the confirmation lives here, in memory, keyed by
+/// the exact reference: a file the user picks is confirmed by the pick, and any other
+/// is asked about once per session. A plain relative reference stays inside the
+/// workspace root ([`resolve_file_ref`]) and needs no confirmation.
+#[derive(Default)]
+pub struct ConfirmedBodyFiles(BTreeSet<PathBuf>);
+
+impl Global for ConfirmedBodyFiles {}
+
+impl ConfirmedBodyFiles {
+    /// Confirm `reference` for every later send in this session.
+    pub fn confirm(reference: impl Into<PathBuf>, cx: &mut App) {
+        cx.default_global::<Self>().0.insert(reference.into());
+    }
+
+    /// The confirmed references now — what one send checks against.
+    pub fn snapshot(cx: &App) -> BTreeSet<PathBuf> {
+        cx.try_global::<Self>()
+            .map(|confirmed| confirmed.0.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// Whether reading `reference` needs the user's confirmation first: it can point
+/// outside the workspace (absolute, rooted, or with a `..` step) and was not confirmed.
+pub fn needs_confirmation(reference: &Path, confirmed: &BTreeSet<PathBuf>) -> bool {
+    api_model::file_reference_can_leave_workspace(reference) && !confirmed.contains(reference)
+}
+
+/// The first file of `body` that [`needs_confirmation`], as
+/// [`TransportError::FileOutsideWorkspace`] — checked before anything is read.
+pub fn check_body_files_confirmed(
+    body: &RequestBody,
+    confirmed: &BTreeSet<PathBuf>,
+) -> Result<(), TransportError> {
+    let unconfirmed = match body {
+        RequestBody::File(path) => needs_confirmation(path, confirmed).then_some(path),
+        RequestBody::Multipart(fields) => fields.iter().find_map(|field| match &field.value {
+            MultipartValue::File(path) => needs_confirmation(path, confirmed).then_some(path),
+            _ => None,
+        }),
+        _ => None,
+    };
+    match unconfirmed {
+        Some(path) => Err(TransportError::FileOutsideWorkspace {
+            path: path.to_string_lossy().into_owned(),
+        }),
+        None => Ok(()),
+    }
+}
 
 /// Resolve a body file reference to a concrete path (REQ-HTTP-05).
 ///
@@ -62,3 +123,7 @@ fn io_detail(subject: &str, error: &std::io::Error) -> TransportError {
 #[cfg(test)]
 #[path = "file_ref_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "file_ref_confirm_tests.rs"]
+mod confirm_tests;

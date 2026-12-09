@@ -299,6 +299,15 @@ impl RequestEditor {
             return;
         }
         self.unresolved_warning = None;
+        // A body file that can point outside the workspace is read only once the user
+        // confirmed it (`outside_file_confirm`).
+        let outside_files = crate::outside_file_confirm::unconfirmed_body_files(&sent.body, cx);
+        if !outside_files.is_empty() {
+            self.outside_files = outside_files;
+            cx.notify();
+            return;
+        }
+        self.outside_files.clear();
         // The response region starts over with the send: its old facts and panes must
         // never show beside what this send produces.
         self.clear_previous_response(cx);

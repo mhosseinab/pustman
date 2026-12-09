@@ -264,6 +264,7 @@ fn error_kind(error: &TransportError) -> &'static str {
         TransportError::Protocol { .. } => "Protocol",
         TransportError::Io { .. } => "Io",
         TransportError::FileNotFound { .. } => "FileNotFound",
+        TransportError::FileOutsideWorkspace { .. } => "FileOutsideWorkspace",
         TransportError::UnresolvedSecret { .. } => "UnresolvedSecret",
         TransportError::Cancelled => "Cancelled",
     }
@@ -284,6 +285,7 @@ fn error_title(error: &TransportError) -> &'static str {
         TransportError::Protocol { .. } => "Protocol error",
         TransportError::Io { .. } => "I/O error",
         TransportError::FileNotFound { .. } => "File not found",
+        TransportError::FileOutsideWorkspace { .. } => "File outside the workspace",
         TransportError::UnresolvedSecret { .. } => "Unresolved secret",
         TransportError::Cancelled => "Cancelled",
     }

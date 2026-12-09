@@ -548,3 +548,16 @@ mod method_error_tests;
 #[cfg(test)]
 #[path = "request_tests.rs"]
 mod tests;
+
+/// Whether a body file reference can point outside the workspace: absolute, rooted, or
+/// stepping up with `..`. Such a reference is flagged when a collection is imported and
+/// is read only once the user confirmed it (`http_engine::needs_confirmation`); a plain
+/// relative reference stays inside the workspace root.
+pub fn file_reference_can_leave_workspace(reference: &std::path::Path) -> bool {
+    use std::path::Component;
+    reference.is_absolute()
+        || reference.has_root()
+        || reference
+            .components()
+            .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
+}

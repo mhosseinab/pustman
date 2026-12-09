@@ -27,6 +27,7 @@ mod method;
 pub mod network_secrets;
 mod new_request;
 pub mod open_item;
+pub mod outside_file_confirm;
 mod params;
 mod read_only_wiring;
 pub mod request_tabs;
@@ -201,6 +202,9 @@ pub struct RequestEditor {
     /// The pre-send unresolved-variable warning bar's state (REQ-VAR-07): [`Some`] while
     /// the bar lists names a send would use without a value (`unresolved_warning`).
     unresolved_warning: Option<UnresolvedWarning>,
+    /// Body files a send stopped on, waiting for the user's confirmation
+    /// (`outside_file_confirm`); empty while nothing is asked.
+    outside_files: Vec<std::path::PathBuf>,
     /// Why the last send went out without the credentials its auth was configured for —
     /// incomplete or unsupported (REQ-HTTP-06) — shown under the URL row (`send`).
     auth_warning: Option<String>,
@@ -396,6 +400,7 @@ impl RequestEditor {
             inline_error: None,
             tls_offer_error: None,
             unresolved_warning: None,
+            outside_files: Vec::new(),
             auth_warning: None,
             status_line: None,
             response_view: cx.new(ResponseView::new),
@@ -887,6 +892,8 @@ impl Render for RequestEditor {
             // The pre-send unresolved-variable warning bar, above the URL bar
             // (REQ-VAR-07).
             .children(self.render_unresolved_warning(cx))
+            // A send stopped on a body file outside the workspace (`outside_file_confirm`).
+            .children(self.render_outside_files(cx))
             // Why this History tab is not the kind it was sent as.
             .children(self.render_history_note(cx))
             // Where the request lives, with Save and Copy as cURL (`breadcrumb`).

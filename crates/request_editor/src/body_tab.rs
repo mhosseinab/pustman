@@ -483,6 +483,9 @@ impl BodyTab {
     /// form (REQ-HTTP-05) — the one place a picked path enters the body.
     pub fn apply_picked_file(&mut self, target: FileTarget, picked: &Path, cx: &mut Context<Self>) {
         let stored = stored_file_path(self.workspace_root.as_deref(), picked);
+        // The user chose this file: a send reads it without asking again
+        // (`outside_file_confirm`).
+        http_engine::ConfirmedBodyFiles::confirm(stored.clone(), cx);
         match target {
             FileTarget::Binary => self.binary_file = Some(stored),
             FileTarget::FormField(id) => {

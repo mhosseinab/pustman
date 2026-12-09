@@ -893,6 +893,7 @@ fn error_kind(error: &PipelineError) -> &'static str {
             TransportError::Protocol { .. } => "protocol",
             TransportError::Io { .. } => "io",
             TransportError::FileNotFound { .. } => "file_not_found",
+            TransportError::FileOutsideWorkspace { .. } => "file_outside_workspace",
             TransportError::UnresolvedSecret { .. } => "unresolved_secret",
             TransportError::Cancelled => "cancelled",
         },

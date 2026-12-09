@@ -52,6 +52,7 @@ pub use redact::{
 };
 pub use request::{
     Body, FormField, HttpRequest, KeyValue, Method, MethodError, RawLanguage, Request,
+    file_reference_can_leave_workspace,
 };
 pub use session::{
     CloseReason, ConnectionDetails, Message, Payload, ProtocolFields, SessionError, SessionEvent,

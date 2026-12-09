@@ -46,7 +46,9 @@ pub use client::{
 pub use cookie_persistence::{load_jar, save_jar, save_jar_latest};
 pub use cookies::{CookieEntry, CookieError, CookieJar};
 pub use error::TransportError;
-pub use file_ref::resolve_file_ref;
+pub use file_ref::{
+    ConfirmedBodyFiles, check_body_files_confirmed, needs_confirmation, resolve_file_ref,
+};
 pub use history::{
     HISTORY_BODY_LIMIT, HistoryDraft, HistoryRecorder, SESSION_OPEN, SessionRow, SessionTotals,
 };

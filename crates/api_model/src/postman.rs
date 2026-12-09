@@ -531,10 +531,16 @@ fn import_body(value: Option<&Value>, path: &str, report: &mut ImportReport) -> 
             fields: import_key_values(body.get("urlencoded")),
             extra: BTreeMap::new(),
         },
-        "formdata" => Body::FormData {
-            fields: import_form_fields(body.get("formdata")),
-            extra: BTreeMap::new(),
-        },
+        "formdata" => {
+            let fields = import_form_fields(body.get("formdata"));
+            for file in fields.iter().filter_map(|field| field.file.as_deref()) {
+                note_outside_file(file, path, report);
+            }
+            Body::FormData {
+                fields,
+                extra: BTreeMap::new(),
+            }
+        }
         "file" => {
             let file = body
                 .get("file")
@@ -542,6 +548,7 @@ fn import_body(value: Option<&Value>, path: &str, report: &mut ImportReport) -> 
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
+            note_outside_file(&file, path, report);
             Body::Binary {
                 file,
                 extra: BTreeMap::new(),
@@ -551,6 +558,20 @@ fn import_body(value: Option<&Value>, path: &str, report: &mut ImportReport) -> 
             report.note(path, format!("body mode {other:?} preserved verbatim"));
             Body::Unsupported(Value::Object(body.clone()))
         }
+    }
+}
+
+/// Flag a body file the import brought in that can point outside the workspace: an
+/// imported collection is untrusted, so the send asks before reading it.
+fn note_outside_file(file: &str, path: &str, report: &mut ImportReport) {
+    if crate::request::file_reference_can_leave_workspace(std::path::Path::new(file)) {
+        report.note(
+            path,
+            format!(
+                "body file {file:?} is outside the workspace; Pustman asks before \
+                 uploading it"
+            ),
+        );
     }
 }
 
@@ -1656,3 +1677,7 @@ mod tests;
 #[cfg(test)]
 #[path = "postman_oauth2_tokens_tests.rs"]
 mod oauth2_tokens_tests;
+
+#[cfg(test)]
+#[path = "postman_body_file_tests.rs"]
+mod body_file_tests;

@@ -59,6 +59,11 @@ pub enum TransportError {
     #[error("Body file not found.")]
     FileNotFound { path: String },
 
+    /// A body file reference can point outside the workspace and the user has not
+    /// confirmed it ([`crate::file_ref::ConfirmedBodyFiles`]): nothing was read.
+    #[error("Body file is outside the workspace and was not confirmed.")]
+    FileOutsideWorkspace { path: String },
+
     /// A secret variable has no local value, so the send was refused rather than putting
     /// an empty string on the wire (REQ-VAR-SHARE-02).
     #[error("{}", unresolved_secret_message(.names))]
@@ -105,6 +110,10 @@ impl fmt::Debug for TransportError {
             TransportError::Io { detail } => f.debug_struct("Io").field("detail", detail).finish(),
             TransportError::FileNotFound { .. } => f
                 .debug_struct("FileNotFound")
+                .field("path", &"<redacted>")
+                .finish(),
+            TransportError::FileOutsideWorkspace { .. } => f
+                .debug_struct("FileOutsideWorkspace")
                 .field("path", &"<redacted>")
                 .finish(),
             TransportError::UnresolvedSecret { names } => f
@@ -154,6 +163,9 @@ impl TransportError {
             TransportError::Connect { address } => format!("Connection refused at {address}."),
             TransportError::Tls { reason } => sentence_case(reason),
             TransportError::FileNotFound { path } => format!("Body file not found: {path}"),
+            TransportError::FileOutsideWorkspace { path } => {
+                format!("The body file {path} is outside the workspace and was not read.")
+            }
             other => other.to_string(),
         }
     }
@@ -180,6 +192,9 @@ impl TransportError {
             TransportError::Io { .. } => "Check the file path and permissions, then try again.",
             TransportError::FileNotFound { .. } => {
                 "Check the path in the body editor; a relative path starts at the workspace root."
+            }
+            TransportError::FileOutsideWorkspace { .. } => {
+                "Send again and confirm the file, or pick it again in the body editor."
             }
             TransportError::UnresolvedSecret { .. } => {
                 "Set a local value in the active environment."
