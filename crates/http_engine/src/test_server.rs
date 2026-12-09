@@ -12,7 +12,7 @@
 //! `ReqwestTransport` under test runs on the same one.
 
 use std::convert::Infallible;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -25,6 +25,7 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use url::Url;
 
+use crate::lock;
 use crate::request::{self, Header};
 
 /// One request [`TestServer`] received.
@@ -332,11 +333,4 @@ fn not_found() -> Response<Full<Bytes>> {
     let mut response = Response::new(Full::new(Bytes::new()));
     *response.status_mut() = StatusCode::NOT_FOUND;
     response
-}
-
-/// The state lock. A poisoned lock still holds usable state for a test.
-fn lock(requests: &Mutex<Vec<ReceivedRequest>>) -> MutexGuard<'_, Vec<ReceivedRequest>> {
-    requests
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

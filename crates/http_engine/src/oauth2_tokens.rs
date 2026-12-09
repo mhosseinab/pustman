@@ -35,7 +35,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use api_model::{ItemId, OAuth2Auth, OAuth2Grant, SecretRef, SecretValues};
 use futures::FutureExt as _;
@@ -46,6 +46,7 @@ use secrets::{SecretError, SecretKey, SecretStore, SecretValue};
 use time::OffsetDateTime;
 use url::Url;
 
+use crate::lock;
 use crate::oauth2_grants::{OAuthError, TokenNetwork, TokenSet, refresh_on_network};
 use crate::oauth2_pkce::AuthorizeError;
 use crate::pipeline::PipelineError;
@@ -390,12 +391,6 @@ impl fmt::Debug for OAuth2Tokens {
     }
 }
 
-/// A poisoned lock only means another thread panicked mid-update of a plain map; the
-/// map is still a valid map.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// Everything one load-check-refresh needs, owned: it runs on a task of its own.
 struct TokenFetch {
     secrets: Arc<dyn SecretStore>,
@@ -469,14 +464,14 @@ impl OAuth2Tokens {
     ) -> Result<TokenStatus, SecretError> {
         secrets.set(key, &encode(stored))?;
         let status = TokenStatus::of(&stored.tokens);
-        locked(&self.status).insert(key.account(), status.clone());
+        lock(&self.status).insert(key.account(), status.clone());
         Ok(status)
     }
 
     /// The status of the token stored under `key`, as last saved or refreshed through
     /// this registry. `None` when it has not seen one.
     pub fn status(&self, key: &SecretKey) -> Option<TokenStatus> {
-        locked(&self.status).get(&key.account()).cloned()
+        lock(&self.status).get(&key.account()).cloned()
     }
 
     /// Delete the token stored under `key` from the keychain and forget its status.
@@ -486,7 +481,7 @@ impl OAuth2Tokens {
     /// The keychain's [`SecretError`].
     pub fn clear(&self, secrets: &dyn SecretStore, key: &SecretKey) -> Result<(), SecretError> {
         secrets.delete(key)?;
-        locked(&self.status).remove(&key.account());
+        lock(&self.status).remove(&key.account());
         Ok(())
     }
 
@@ -507,7 +502,7 @@ impl OAuth2Tokens {
         ]
         .join("\n");
         let flight = {
-            let mut flights = locked(&self.flights);
+            let mut flights = lock(&self.flights);
             match flights.get(&flight_key) {
                 Some(flight) => flight.clone(),
                 None => {
@@ -519,7 +514,7 @@ impl OAuth2Tokens {
                             let outcome = this.load_and_refresh(&fetch).await;
                             // Removed before the waiters hear: a send arriving after this
                             // starts afresh and reads what was just saved.
-                            locked(&this.flights).remove(&task_key);
+                            lock(&this.flights).remove(&task_key);
                             if sender.send(outcome).is_err() {
                                 // Every waiting send was dropped; the keychain already
                                 // holds the outcome.
@@ -544,7 +539,7 @@ impl OAuth2Tokens {
     /// first use, and refresh the set when it expires within [`REFRESH_MARGIN`].
     async fn load_and_refresh(&self, fetch: &TokenFetch) -> Result<TokenSet, OAuthTokenMissing> {
         let mut stored = {
-            let _binding = locked(&self.bindings);
+            let _binding = lock(&self.bindings);
             let mut stored = load(fetch.secrets.as_ref(), &fetch.key)?;
             // Checked before anything goes anywhere: a token issued elsewhere is neither
             // sent nor refreshed with this request's token URL and client.
@@ -564,7 +559,7 @@ impl OAuth2Tokens {
             }
             stored
         };
-        locked(&self.status).insert(fetch.key.account(), TokenStatus::of(&stored.tokens));
+        lock(&self.status).insert(fetch.key.account(), TokenStatus::of(&stored.tokens));
         if !expires_within(stored.tokens.expires_at, (fetch.now)(), REFRESH_MARGIN) {
             return Ok(stored.tokens);
         }
