@@ -208,7 +208,7 @@ fn transport_request(
     version: SocketIoVersion,
 ) -> Result<WebSocketRequest, TransportError> {
     let invalid = || TransportError::InvalidUrl {
-        url: request.url.clone(),
+        url: http_engine::url_for_display(&request.url),
     };
     let mut url = url::Url::parse(request.url.trim()).map_err(|_| invalid())?;
     let scheme = match url.scheme() {

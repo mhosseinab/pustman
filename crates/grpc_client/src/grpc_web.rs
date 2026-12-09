@@ -184,7 +184,7 @@ async fn open(
     let origin =
         http::Uri::try_from(format!("http://{}", endpoint_authority(&url)?)).map_err(|_error| {
             GrpcError::InvalidTarget {
-                target: request.target.clone(),
+                target: http_engine::url_for_display(&request.target),
             }
         })?;
     let client = Client::builder(TokioExecutor::new()).build(connector);

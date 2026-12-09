@@ -248,7 +248,7 @@ pub async fn connect_within(
     let authority = endpoint_authority(&url)?;
     let endpoint = Endpoint::from_shared(format!("http://{authority}")).map_err(|_error| {
         GrpcError::InvalidTarget {
-            target: request.target.clone(),
+            target: http_engine::url_for_display(&request.target),
         }
     })?;
     let timed_out = || GrpcError::ConnectTimeout {
@@ -304,7 +304,7 @@ pub(crate) async fn connector(
 /// over the request's TLS switch.
 pub fn target_url(request: &GrpcRequest) -> Result<(Url, bool), GrpcError> {
     let invalid = || GrpcError::InvalidTarget {
-        target: request.target.clone(),
+        target: http_engine::url_for_display(&request.target),
     };
     let target = request.target.trim();
     let (scheme, rest) = match target.split_once("://") {
@@ -323,7 +323,7 @@ pub fn target_url(request: &GrpcRequest) -> Result<(Url, bool), GrpcError> {
 
 pub fn endpoint_authority(url: &Url) -> Result<String, GrpcError> {
     let host = url.host_str().ok_or_else(|| GrpcError::InvalidTarget {
-        target: url.to_string(),
+        target: http_engine::url_for_display(url.as_str()),
     })?;
     let port = url.port_or_known_default().unwrap_or(443);
     Ok(format!("{host}:{port}"))
@@ -646,7 +646,7 @@ impl Service<http::Uri> for Connector {
             let host = this.url.host_str().unwrap_or_default().to_string();
             let name = rustls::pki_types::ServerName::try_from(host).map_err(|_error| {
                 TransportError::InvalidUrl {
-                    url: this.url.to_string(),
+                    url: http_engine::url_for_display(this.url.as_str()),
                 }
             })?;
             let tls = tokio_rustls::TlsConnector::from(config)

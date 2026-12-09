@@ -73,20 +73,20 @@ pub async fn dial(
     let host = url
         .host_str()
         .ok_or_else(|| TransportError::InvalidUrl {
-            url: url.to_string(),
+            url: crate::url_for_display(url.as_str()),
         })?
         .to_string();
     let port = url
         .port_or_known_default()
         .ok_or_else(|| TransportError::InvalidUrl {
-            url: url.to_string(),
+            url: crate::url_for_display(url.as_str()),
         })?;
     let route = proxy::route(settings, &url)?;
     let target = format!("http://{}:{port}", url_host(&url, &host));
     let target = target
         .parse::<Uri>()
         .map_err(|_| TransportError::InvalidUrl {
-            url: url.to_string(),
+            url: crate::url_for_display(url.as_str()),
         })?;
     let result = match &route {
         Route::Direct => direct(&host, port).await,

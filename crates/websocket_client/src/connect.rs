@@ -162,7 +162,7 @@ fn upgrade_request(
     )?;
     if !matches!(resolved.url.scheme(), "ws" | "wss") {
         return Err(TransportError::InvalidUrl {
-            url: request.url.clone(),
+            url: http_engine::url_for_display(&request.url),
         });
     }
     {
@@ -186,7 +186,7 @@ fn upgrade_request(
             .as_str()
             .into_client_request()
             .map_err(|_| TransportError::InvalidUrl {
-                url: request.url.clone(),
+                url: http_engine::url_for_display(&request.url),
             })?;
     let upgrade_headers = upgrade.headers_mut();
     for header in &resolved.headers {
