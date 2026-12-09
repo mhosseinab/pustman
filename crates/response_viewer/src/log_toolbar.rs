@@ -50,11 +50,9 @@
 //! Clear drops what [`SessionStore::clear`] hands back (the events and their spill
 //! files) on a background task: deleting files is IO.
 
-use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::Context as _;
 use api_model::{Payload, SessionEvent, SessionMessageKind};
 use base64::Engine as _;
 use gpui::{
@@ -69,7 +67,7 @@ use text_input::{TextInput, TextInputEvent};
 use ui::prelude::*;
 
 use crate::child_id;
-use crate::save_body::show_toast;
+use crate::save_body::{show_toast, write_atomic};
 use crate::session_log::{FULL_PAYLOAD_CAP, SessionLog, read_spilled};
 use crate::session_store::{SessionDirection, SessionFilter, SessionSnapshot};
 
@@ -379,6 +377,11 @@ impl SessionLog {
 
     fn export(&mut self, _: &Export, window: &mut Window, cx: &mut Context<Self>) {
         let window_handle = window.window_handle();
+        // A second Export while one runs is ignored: replacing the task would cancel the
+        // first export with its save dialog answered and its file half written.
+        if self.toolbar.export_task.is_some() {
+            return;
+        }
         if self.store.read(cx).is_empty() {
             show_toast(
                 window_handle,
@@ -391,54 +394,64 @@ impl SessionLog {
         let directory = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let chosen = cx.prompt_for_new_path(&directory, Some(SUGGESTED_EXPORT_NAME));
         self.toolbar.export_task = Some(cx.spawn(async move |this, cx| {
-            let path = match chosen.await {
-                Ok(Ok(Some(path))) => path,
-                Ok(Ok(None)) => return,
-                Ok(Err(error)) => {
-                    cx.update(|cx| {
+            async {
+                let path = match chosen.await {
+                    Ok(Ok(Some(path))) => path,
+                    Ok(Ok(None)) => return,
+                    Ok(Err(error)) => {
+                        cx.update(|cx| {
+                            show_toast(
+                                window_handle,
+                                format!("Could not open the save dialog — {error}"),
+                                Severity::Error,
+                                cx,
+                            );
+                        });
+                        return;
+                    }
+                    Err(_canceled) => {
+                        cx.update(|cx| {
+                            show_toast(
+                                window_handle,
+                                "The save dialog did not return a file name",
+                                Severity::Error,
+                                cx,
+                            );
+                        });
+                        return;
+                    }
+                };
+                let Ok(snapshot) = this.read_with(cx, |log, cx| log.store.read(cx).snapshot())
+                else {
+                    // Handled: the log went away with its window; there is no session left.
+                    return;
+                };
+                let dropped = snapshot.dropped();
+                let written = cx
+                    .background_spawn(async move { write_session(&path, &snapshot) })
+                    .await;
+                match written {
+                    Err(error) => cx.update(|cx| {
                         show_toast(
                             window_handle,
-                            format!("Could not open the save dialog — {error}"),
+                            format!("Could not export the session — {error:#}"),
                             Severity::Error,
                             cx,
                         );
-                    });
-                    return;
-                }
-                Err(_canceled) => {
-                    cx.update(|cx| {
-                        show_toast(
-                            window_handle,
-                            "The save dialog did not return a file name",
-                            Severity::Error,
-                            cx,
-                        );
-                    });
-                    return;
-                }
-            };
-            let Ok(snapshot) = this.read_with(cx, |log, cx| log.store.read(cx).snapshot()) else {
-                // Handled: the log went away with its window; there is no session left.
-                return;
-            };
-            let dropped = snapshot.dropped();
-            let written = cx
-                .background_spawn(async move { write_session(&path, &snapshot) })
-                .await;
-            match written {
-                Err(error) => cx.update(|cx| {
-                    show_toast(
-                        window_handle,
-                        format!("Could not export the session — {error:#}"),
-                        Severity::Error,
-                        cx,
-                    );
-                }),
-                Ok(()) => {
-                    if let Some(note) = export_dropped_note(dropped) {
-                        cx.update(|cx| show_toast(window_handle, note, Severity::Info, cx));
+                    }),
+                    Ok(()) => {
+                        if let Some(note) = export_dropped_note(dropped) {
+                            cx.update(|cx| show_toast(window_handle, note, Severity::Info, cx));
+                        }
                     }
                 }
+            }
+            .await;
+            if this
+                .update(cx, |log, _| log.toolbar.export_task = None)
+                .is_err()
+            {
+                // Handled: the log went away with its window; nothing waits on the export.
             }
         }));
     }
@@ -669,11 +682,7 @@ pub(crate) fn export_dropped_note(dropped: usize) -> Option<String> {
 /// Write `snapshot` to `path` as JSON lines (see the module docs). Blocking IO: run it on
 /// a background task.
 fn write_session(path: &Path, snapshot: &SessionSnapshot) -> anyhow::Result<()> {
-    let file = std::fs::File::create(path)
-        .with_context(|| format!("could not create {}", path.display()))?;
-    snapshot
-        .export_jsonl(&mut BufWriter::new(file))
-        .with_context(|| format!("could not write {}", path.display()))
+    write_atomic(path, |mut writer| snapshot.export_jsonl(&mut writer))
 }
 
 #[path = "log_toolbar_compact.rs"]
@@ -686,3 +695,7 @@ mod tests;
 #[cfg(test)]
 #[path = "log_toolbar_confirm_tests.rs"]
 mod confirm_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_export_tests.rs"]
+mod export_tests;

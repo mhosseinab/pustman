@@ -191,7 +191,7 @@ impl UpdatePill {
         let released = release
             .published_at
             .as_deref()
-            .and_then(|date| date.get(..10))
+            .and_then(release_date)
             .map(|date| format!("Released {date} · "))
             .unwrap_or_default();
         let subtitle = format!("{released}you have v{}", current_version());
@@ -397,9 +397,22 @@ pub fn add_pill(workspace: &WeakEntity<Workspace>, cx: &mut App) -> Option<Entit
     Some(pill)
 }
 
+/// The calendar date of a release's `published_at` (`2026-12-01`), or `None` when the
+/// field is not an RFC 3339 timestamp — the popover then shows no date rather than
+/// whatever the first characters happen to be.
+pub(crate) fn release_date(published_at: &str) -> Option<String> {
+    time::OffsetDateTime::parse(published_at, &time::format_description::well_known::Rfc3339)
+        .ok()
+        .map(|published| published.date().to_string())
+}
+
 #[cfg(test)]
 #[path = "update_pill_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "update_pill_date_tests.rs"]
+mod date_tests;
 
 #[cfg(test)]
 #[path = "update_pill_review_tests.rs"]

@@ -49,6 +49,7 @@ pub use protocol_request::{
 };
 pub use redact::{
     MASK, MASK_CHAR, MIN_SECRET_CHARS, SecretValues, redact_headers, redact_text, redact_url,
+    url_for_display,
 };
 pub use request::{
     Body, FormField, HttpRequest, KeyValue, Method, MethodError, RawLanguage, Request,

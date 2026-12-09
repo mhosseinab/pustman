@@ -884,6 +884,22 @@ fn hex_digit(byte: u8) -> Option<u8> {
     }
 }
 
+/// `url` as an error message or `Debug` may quote it: without the `user:password@` userinfo, the
+/// query and the fragment, the parts that carry credentials and tokens. Works on text
+/// that does not parse as a URL too, since that is when an error quotes it.
+pub fn url_for_display(url: &str) -> String {
+    let end = url.find(['?', '#']).unwrap_or(url.len());
+    let url = url.get(..end).unwrap_or(url);
+    let authority_start = url.find("://").map_or(0, |index| index + 3);
+    let (scheme, rest) = url.split_at(authority_start);
+    let authority_end = rest.find('/').unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(authority_end);
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_userinfo, host)| host);
+    format!("{scheme}{host}{path}")
+}
+
 #[cfg(test)]
 #[path = "redact_tests.rs"]
 mod tests;

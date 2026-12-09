@@ -8,7 +8,7 @@
 
 use gpui::{App, KeyBinding, KeyBindingContextPredicate};
 use serde::Deserialize;
-use std::{fmt, rc::Rc};
+use std::{collections::HashMap, fmt, rc::Rc};
 
 /// The bundled default keymaps, one per platform (PRD §3: Cmd on macOS, Ctrl on Linux and
 /// Windows).
@@ -81,7 +81,7 @@ fn load_keymap(cx: &mut App, json: &str) -> Vec<String> {
         Err(problem) => return vec![problem],
     };
 
-    let mut problems = Vec::new();
+    let mut problems = duplicate_problems(&entries);
     let mut bindings = Vec::new();
     for entry in entries {
         match build_binding(cx, &entry) {
@@ -90,6 +90,27 @@ fn load_keymap(cx: &mut App, json: &str) -> Vec<String> {
         }
     }
     cx.bind_keys(bindings);
+    problems
+}
+
+/// One message per entry whose (context, keystroke) pair an earlier entry already binds.
+/// Both are still bound, and the later one wins at dispatch, so the user must hear that
+/// the earlier one is shadowed.
+fn duplicate_problems(entries: &[KeymapEntry]) -> Vec<String> {
+    let mut first_by_binding: HashMap<(&str, &str), &KeymapEntry> = HashMap::default();
+    let mut problems = Vec::new();
+    for entry in entries {
+        let key = (entry.context.as_str(), entry.keystroke.as_str());
+        match first_by_binding.get(&key) {
+            Some(first) => problems.push(entry.problem(format!(
+                "keystroke is bound twice in this context; this entry shadows {}",
+                first.action
+            ))),
+            None => {
+                first_by_binding.insert(key, entry);
+            }
+        }
+    }
     problems
 }
 
@@ -193,3 +214,7 @@ impl<'de> Deserialize<'de> for RawBindings {
 #[cfg(test)]
 #[path = "keymap_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "keymap_duplicate_tests.rs"]
+mod duplicate_tests;

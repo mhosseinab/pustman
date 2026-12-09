@@ -320,6 +320,9 @@ impl ResponseView {
         self.graphql_errors_task = None;
         self.event_stream = None;
         self.sse_pane = None;
+        // The failure replaces the response: Save body and Copy body must not act on
+        // the bytes of the response it replaced.
+        self.response = None;
         self.error = Some(error);
         self.failed_send = crate::set_secret::capture_failed_send(cx);
         cx.notify();
@@ -335,6 +338,10 @@ impl ResponseView {
     /// `Decision:` the four panes are rebuilt rather than asked to clear themselves:
     /// they have no shared "nothing shown" state, and a rebuilt pane is exactly what a
     /// fresh [`ResponseView`] gave the callers this replaces — minus the dropped tasks.
+    ///
+    /// `Decision:` the selected tab survives a clear. Every send clears the region, and
+    /// someone re-sending to watch the Headers or Timeline tab keeps watching it instead
+    /// of being thrown back to Body each time.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.status_line = None;
         self.response = None;
@@ -656,3 +663,7 @@ mod set_secret_panel_tests;
 #[cfg(test)]
 #[path = "set_secret_send_tests.rs"]
 mod set_secret_send_tests;
+
+#[cfg(test)]
+#[path = "set_error_body_tests.rs"]
+mod set_error_body_tests;
