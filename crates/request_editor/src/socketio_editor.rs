@@ -38,9 +38,8 @@ use console::record_session_error;
 use console::session_entry::SessionRecorder;
 use futures::StreamExt as _;
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, AsyncApp, Context, ElementId, Entity,
-    FocusHandle, Focusable, IntoElement, ParentElement, Render, Role, SharedString, Subscription,
-    Task, WeakEntity, Window,
+    AnyElement, App, AppContext, AsyncApp, Context, ElementId, Entity, FocusHandle, Focusable,
+    IntoElement, ParentElement, Render, Role, SharedString, Subscription, Task, WeakEntity, Window,
 };
 use gpui_tokio::Tokio;
 use http_engine::{PipelineError, SendSettings, prepare};
@@ -60,7 +59,7 @@ use workspace::Workspace;
 
 use crate::headers::{Headers, HeadersEvent};
 use crate::open_item::{OpenItemError, RequestKind, register_opener};
-use crate::save::{SavesToFile, file_in, save_tab, start_save, window_root};
+use crate::save::{SavesToFile, file_in, save_tab, window_root};
 use crate::send::InlineError;
 use crate::session_binding::{self, SessionBinding};
 use crate::session_recording::SessionRecording;
@@ -1481,13 +1480,7 @@ impl SavesToFile for SocketIoEditor {
         cx.notify();
     }
 
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>) {
         let Request::SocketIo(written) = written else {
             return;
         };
@@ -1500,9 +1493,6 @@ impl SavesToFile for SocketIoEditor {
         }
         self.file_gone = false;
         cx.notify();
-        if save_again && self.draft != self.saved {
-            start_save(self, window_handle, cx);
-        }
     }
 }
 
