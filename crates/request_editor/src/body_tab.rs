@@ -345,6 +345,8 @@ impl BodyTab {
             return;
         }
         self.raw_language = language;
+        // A Beautify started under the old language must not land under the new one.
+        self.beautify_task = None;
         cx.emit(BodyTabEvent::BodyChanged);
         cx.notify();
     }
@@ -884,7 +886,7 @@ impl BodyTab {
                 )
                 .size(ButtonSize::Medium)
                 .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::Small))
-                .tooltip(Tooltip::text("Choose the body mode"))
+                .tooltip(Tooltip::text("Choose the body mode").hidden(self.mode_menu.is_some()))
                 .focus_handle(self.mode_focus_handle.clone())
                 .on_click(cx.listener(|this, _event, window, cx| this.open_mode_menu(window, cx))),
             )
@@ -908,7 +910,10 @@ impl BodyTab {
                 )
                 .size(ButtonSize::Default)
                 .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::Small))
-                .tooltip(Tooltip::text("Choose the raw body's language"))
+                .tooltip(
+                    Tooltip::text("Choose the raw body's language")
+                        .hidden(self.language_menu.is_some()),
+                )
                 .focus_handle(self.language_focus_handle.clone())
                 .on_click(
                     cx.listener(|this, _event, window, cx| this.open_language_menu(window, cx)),
@@ -1353,3 +1358,11 @@ mod tests;
 #[cfg(test)]
 #[path = "body_tab_toolbar_tests.rs"]
 mod toolbar_tests;
+
+#[cfg(test)]
+#[path = "body_tab_menu_tooltip_tests.rs"]
+mod menu_tooltip_tests;
+
+#[cfg(test)]
+#[path = "body_tab_beautify_language_tests.rs"]
+mod beautify_language_tests;
