@@ -221,6 +221,10 @@ impl CollectionsTree {
         let trees = cx.default_global::<crate::crud::Trees>();
         trees.0.retain(|tree| tree.upgrade().is_some());
         trees.0.push(this);
+        // Writes still queued when the tree goes away with its window are run, not
+        // dropped (`crud`'s write line).
+        cx.on_release(|tree, cx| tree.crud.hand_off_queue(cx))
+            .detach();
         let mut problems = Problems::new(cx);
         problems.refresh(&snapshot.root, &snapshot.problems, cx);
         let rows = Arc::new(visible_rows(&snapshot, &BTreeSet::new(), &problems));
