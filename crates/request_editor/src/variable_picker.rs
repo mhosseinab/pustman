@@ -9,7 +9,9 @@
 //! variable line reads it — [`ScopeStack::find`] for the winning binding and its kind,
 //! [`scope_kind_of`] plus [`scope_display_name`] for its source ("Development",
 //! "Global", "Collection"). It never shows a value: a secret entry carries the mask and
-//! "Secret", a default entry only "Default". The list ends with "New secret variable…",
+//! "Secret" while a value exists for it here — a local value or a keychain entry, read the
+//! variable line's way and never fetched — and "no value", drawn as a warning, when none
+//! does ([`AuthTab::choice_hint`]); a default entry only "Default". The list ends with "New secret variable…",
 //! which opens the variables editor (`env_editor::Open`, built by name — this crate
 //! cannot depend on `environment_picker`) with a new Secret row and the cursor in its key
 //! field, under a ticket; the editor answers the ticket with
@@ -43,6 +45,7 @@ use crate::auth_forms::FormFieldId;
 use crate::auth_oauth1_form::OAuth1FieldId;
 use crate::auth_tab::{AuthField, AuthTab, AuthType, CONTROL_HEIGHT_PX};
 use crate::oauth2_form::OAuth2FieldId;
+use crate::unresolved_warning::keychain_resolves;
 use crate::variable_hover::scope_kind_of;
 use crate::variable_line::{NO_EDITOR_MESSAGE, build_open_variables_editor, scope_display_name};
 
@@ -55,6 +58,10 @@ pub(crate) const NEW_SECRET_VARIABLE_LABEL: &str = "New secret variable…";
 /// The kind words an entry's hint shows.
 const SECRET_KIND: &str = "Secret";
 const DEFAULT_KIND: &str = "Default";
+
+/// What a secret entry shows in place of the mask when no value exists for it here —
+/// no local value and nothing in the keychain: the mask would claim one.
+pub const NO_VALUE_LABEL: &str = "no value";
 
 /// One masked credential field of the Auth tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +127,11 @@ impl VariableChoice {
         } else {
             format!("{DEFAULT_KIND} · {}", self.source)
         }
+    }
+
+    /// The hint of a secret with no value here: "no value" where the mask would be.
+    pub fn no_value_hint(&self) -> String {
+        format!("{NO_VALUE_LABEL} · {SECRET_KIND} · {}", self.source)
     }
 }
 
@@ -238,6 +250,28 @@ impl AuthTab {
         variable_choices(&self.scopes, self.environment_name.as_deref())
     }
 
+    /// Whether `choice` is a secret with no value the send would use — no local value
+    /// and no keychain entry — read the way the variable line reads it, and never
+    /// touching a value.
+    pub fn lacks_value(&self, choice: &VariableChoice) -> bool {
+        choice.secret
+            && !self
+                .scopes
+                .find(&choice.name)
+                .is_some_and(|binding| binding.value.is_some())
+            && !keychain_resolves(&choice.name, &self.scopes, &self.secret_sources)
+    }
+
+    /// The hint the menu shows for `choice`: the mask only for a secret that has a value,
+    /// "no value" otherwise.
+    pub fn choice_hint(&self, choice: &VariableChoice) -> String {
+        if self.lacks_value(choice) {
+            choice.no_value_hint()
+        } else {
+            choice.hint()
+        }
+    }
+
     /// Set `slot`'s field to `{{name}}`, through the field itself so the tab's own edit
     /// path updates the auth.
     pub(crate) fn use_variable(
@@ -288,7 +322,15 @@ impl AuthTab {
             return;
         }
         let tab = cx.weak_entity();
-        let choices = self.variable_choices();
+        let choices: Vec<(VariableChoice, String, bool)> = self
+            .variable_choices()
+            .into_iter()
+            .map(|choice| {
+                let hint = self.choice_hint(&choice);
+                let lacks_value = self.lacks_value(&choice);
+                (choice, hint, lacks_value)
+            })
+            .collect();
         let connect_label = self.workspace_connect.picker_label();
         let new_secret_label = self
             .workspace_connect
@@ -329,9 +371,8 @@ impl AuthTab {
                     })
                     .separator();
             }
-            for choice in choices {
+            for (choice, hint, lacks_value) in choices {
                 let tab = tab.clone();
-                let hint = choice.hint();
                 let name = choice.name;
                 menu = menu
                     .entry(name.clone(), move |_event, _window, cx| {
@@ -347,6 +388,9 @@ impl AuthTab {
                         }
                     })
                     .hint(hint);
+                if lacks_value {
+                    menu = menu.hint_color(Color::Warning);
+                }
             }
             let tab = tab.clone();
             menu.separator()
@@ -475,3 +519,7 @@ impl VariablePicker {
 #[cfg(test)]
 #[path = "variable_picker_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "variable_picker_no_value_tests.rs"]
+mod no_value_tests;

@@ -231,6 +231,9 @@ pub struct AuthTab {
     /// The active environment's display name, what the "Use variable" menu names an
     /// environment source by (the variable line's naming).
     pub(crate) environment_name: Option<String>,
+    /// Where the editor's secrets resolve from at send: what the "Use variable" menu asks
+    /// whether a secret has a value — never the value itself.
+    pub(crate) secret_sources: crate::variable_hover::SecretSources,
     /// The "Use variable" controls and their one open menu.
     pub(crate) variable_picker: VariablePicker,
     /// Whether the editor's tab may be connected to the open workspace: the menu's
@@ -306,6 +309,7 @@ impl AuthTab {
             location_focus_handle: cx.focus_handle().tab_stop(true),
             scopes: Arc::new(ScopeStack::new()),
             environment_name: None,
+            secret_sources: crate::variable_hover::SecretSources::default(),
             variable_picker: VariablePicker::new(cx),
             workspace_connect: crate::workspace_connect::WorkspaceConnect::None,
             _field_subscriptions: Vec::new(),
@@ -339,6 +343,12 @@ impl AuthTab {
         self.oauth1.set_scopes(scopes.clone(), cx);
         self.scopes = scopes;
         self.refresh_highlights(cx);
+    }
+
+    /// Where the editor's secrets resolve from at send, so the "Use variable" menu says
+    /// which secrets have a value.
+    pub fn set_secret_sources(&mut self, sources: crate::variable_hover::SecretSources) {
+        self.secret_sources = sources;
     }
 
     /// Name the active environment the "Use variable" menu lists sources by.

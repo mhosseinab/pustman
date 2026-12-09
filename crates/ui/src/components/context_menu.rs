@@ -72,6 +72,9 @@ enum MenuItem {
         /// Muted text at the row's end — an application menu's key binding, or the `▸`
         /// of an entry that opens a submenu. [`None`] draws nothing there.
         hint: Option<SharedString>,
+        /// The hint's color when it states something about the entry worth noticing (a
+        /// secret with no value). [`None`] draws it muted.
+        hint_color: Option<Color>,
         disabled: bool,
         on_click: Option<ClickHandler>,
     },
@@ -108,6 +111,7 @@ impl MenuItem {
                 label,
                 color,
                 hint,
+                hint_color,
                 disabled,
                 ..
             } => {
@@ -159,6 +163,7 @@ impl MenuItem {
                     )
                     .when_some(hint.clone(), |row, hint| {
                         let hint_key = format!("{key}{HINT_SUFFIX}");
+                        let hint_color = hint_color.unwrap_or(Color::Muted);
                         row.child(
                             div()
                                 .debug_selector(move || hint_key.clone())
@@ -170,7 +175,7 @@ impl MenuItem {
                                     Label::new(hint)
                                         .size(LabelSize::XSmall)
                                         .weight(FontWeight::MEDIUM)
-                                        .color(Color::Muted),
+                                        .color(hint_color),
                                 ),
                         )
                     })
@@ -296,6 +301,7 @@ impl ContextMenu {
             label,
             color,
             hint: None,
+            hint_color: None,
             disabled: false,
             on_click: Some(on_click),
         });
@@ -313,6 +319,7 @@ impl ContextMenu {
             label,
             color: None,
             hint: None,
+            hint_color: None,
             disabled: true,
             on_click: None,
         });
@@ -325,6 +332,18 @@ impl ContextMenu {
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         if let Some(MenuItem::Entry { hint: slot, .. }) = self.items.last_mut() {
             *slot = Some(hint.into());
+        }
+        self
+    }
+
+    /// Draw the hint of the entry added last in `color` instead of muted: for a hint that
+    /// states something worth noticing, which its words still say on their own.
+    pub fn hint_color(mut self, color: Color) -> Self {
+        if let Some(MenuItem::Entry {
+            hint_color: slot, ..
+        }) = self.items.last_mut()
+        {
+            *slot = Some(color);
         }
         self
     }

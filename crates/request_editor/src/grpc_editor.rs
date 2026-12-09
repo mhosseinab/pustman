@@ -764,6 +764,8 @@ impl GrpcEditor {
 
     /// The keychain secrets resolve through (the scope wire sets it).
     pub fn set_secret_sources(&mut self, sources: SecretSources, cx: &mut Context<Self>) {
+        self.auth_tab
+            .update(cx, |tab, _| tab.set_secret_sources(sources.clone()));
         self.secret_sources = sources;
         self.reload_if_templated(cx);
         cx.notify();
