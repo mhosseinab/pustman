@@ -146,13 +146,15 @@ impl TabBar {
         self.tabs.is_empty()
     }
 
-    /// Select `index`, clamped to the tabs the bar has.
+    /// Select `index`, clamped to the tabs the bar has. An empty bar has nothing to
+    /// select, so it emits no [`TabBarEvent::Selected`].
     pub fn set_selected(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
             self.selected = 0;
-        } else {
-            self.selected = index.min(self.tabs.len() - 1);
+            cx.notify();
+            return;
         }
+        self.selected = index.min(self.tabs.len() - 1);
         self.scroll_selected_into_view();
         cx.emit(TabBarEvent::Selected {
             index: self.selected,
@@ -322,3 +324,7 @@ mod segmented_tests;
 #[cfg(test)]
 #[path = "tab_bar_chrome_tests.rs"]
 mod chrome_tests;
+
+#[cfg(test)]
+#[path = "tab_bar_empty_tests.rs"]
+mod empty_tests;

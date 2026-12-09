@@ -1170,6 +1170,9 @@ pub(crate) fn offset_for_hit_outside_text(
 pub struct TextInput {
     state: EditState,
     placeholder: SharedString,
+    /// The name assistive technology announces for the field
+    /// ([`Self::with_accessible_label`]); the placeholder stands in when there is none.
+    accessible_label: Option<SharedString>,
     /// Masked mode: the shaped line and the platform read [`MASK_CHARACTER`]s, never
     /// the value ([`Self::with_masked`]).
     masked: bool,
@@ -1221,6 +1224,7 @@ impl TextInput {
         Self {
             state: EditState::new(cx, false),
             placeholder: SharedString::default(),
+            accessible_label: None,
             masked: false,
             unmasked_when: None,
             content_font: false,
@@ -1243,6 +1247,35 @@ impl TextInput {
     pub fn with_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
         self
+    }
+
+    /// Name the field for assistive technology ("Request URL", "Header value"). The
+    /// host supplies it because only the host knows what the field is for; without one
+    /// the placeholder is announced instead.
+    pub fn with_accessible_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessible_label = Some(label.into());
+        self
+    }
+
+    /// Rename the field for assistive technology ([`Self::with_accessible_label`]).
+    pub fn set_accessible_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.accessible_label = Some(label.into());
+        cx.notify();
+    }
+
+    /// What assistive technology reads for the field right now: its name, its value as
+    /// painted (masks in masked mode, never the secret) and its placeholder.
+    pub(crate) fn accessible_info(&self) -> TextInputA11y {
+        let placeholder = (!self.placeholder.is_empty()).then(|| self.placeholder.clone());
+        TextInputA11y {
+            label: self
+                .accessible_label
+                .clone()
+                .or_else(|| placeholder.clone()),
+            value: self.display_text(),
+            placeholder,
+            disabled: self.disabled,
+        }
     }
 
     /// Mask the field: the painted line and the platform read one [`MASK_CHARACTER`]
@@ -1875,6 +1908,34 @@ impl EntityInputHandler for TextInput {
 /// the entity with this element's bounds.
 struct TextElement {
     input: Entity<TextInput>,
+    /// Derived from the field's entity, so the accessibility node keeps its identity
+    /// across frames and never collides with another field's.
+    id: ElementId,
+    a11y: TextInputA11y,
+}
+
+/// What a [`TextInput`]'s accessibility node carries, captured when it renders.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TextInputA11y {
+    pub(crate) label: Option<SharedString>,
+    pub(crate) value: String,
+    pub(crate) placeholder: Option<SharedString>,
+    pub(crate) disabled: bool,
+}
+
+impl TextInputA11y {
+    fn write_to(&self, node: &mut gpui::accesskit::Node) {
+        if let Some(label) = &self.label {
+            node.set_label(label.to_string());
+        }
+        node.set_value(self.value.clone());
+        if let Some(placeholder) = &self.placeholder {
+            node.set_placeholder(placeholder.to_string());
+        }
+        if self.disabled {
+            node.set_disabled();
+        }
+    }
 }
 
 struct PrepaintState {
@@ -1890,11 +1951,15 @@ impl Element for TextElement {
     type PrepaintState = PrepaintState;
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(self.id.clone())
     }
 
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        self.a11y.write_to(node);
     }
 
     /// The field's AccessKit role. A custom element declares its own semantics — the
@@ -2163,7 +2228,11 @@ impl Render for TextInput {
                     })
                     .child(self.placeholder.clone())
             }))
-            .child(TextElement { input: cx.entity() })
+            .child(TextElement {
+                id: ElementId::from(("text-input", cx.entity_id())),
+                a11y: self.accessible_info(),
+                input: cx.entity(),
+            })
             .when(focused && self.focus_ring, |this| {
                 this.child(crate::focus_ring(cx))
             })
@@ -2218,3 +2287,7 @@ mod context_menu_tests;
 #[cfg(test)]
 #[path = "input_masked_clipboard_tests.rs"]
 mod masked_clipboard_tests;
+
+#[cfg(test)]
+#[path = "input_accessible_label_tests.rs"]
+mod accessible_label_tests;
