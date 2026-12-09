@@ -1079,8 +1079,9 @@ fn tls_error_text(error: &(dyn std::error::Error + 'static)) -> Option<String> {
 /// `Error::Other` — are opaque platform text that can embed the requested name too.
 /// The requested name is resolved text that can carry a secret (PRD §7) while
 /// `Tls.reason` prints unredacted in `Debug` (`error.rs`): no name survives this
-/// function. Every other reason — `UnknownIssuer` and the rest — is kept as reported;
-/// none of them names a host.
+/// function, and neither does the free text of rustls' `Error::General`. Every other
+/// reason — `UnknownIssuer` and the rest — is kept as reported; none of them names a
+/// host.
 fn tls_reason(text: &str) -> String {
     const NAME_MISMATCH: &str = "certificate not valid for name";
     // macOS: rustls-platform-verifier maps `errSecHostNameMismatch` to the bare
@@ -1088,8 +1089,13 @@ fn tls_reason(text: &str) -> String {
     const PLATFORM_NAME_MISMATCH: &str = "NotValidForName";
     const OTHER_PAYLOAD: &str = "Other(OtherError(";
     const OTHER_ERROR: &str = "other error: ";
+    // rustls' `Error::General` carries free text, which the platform verifier fills with
+    // whatever the OS reported: only the fact of the failure is kept.
+    const GENERAL_ERROR: &str = "unexpected error: ";
     if text.contains(OTHER_PAYLOAD) || text.contains(OTHER_ERROR) {
         "the platform rejected the server certificate".to_string()
+    } else if text.contains(GENERAL_ERROR) {
+        "the TLS handshake failed with an unexpected error".to_string()
     } else if text.contains(NAME_MISMATCH) || text.contains(PLATFORM_NAME_MISMATCH) {
         "invalid peer certificate: certificate not valid for name".to_string()
     } else {
@@ -1219,3 +1225,7 @@ mod redirect_method_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_multipart_type_tests.rs"]
 mod multipart_type_tests;
+
+#[cfg(test)]
+#[path = "tls_reason_general_tests.rs"]
+mod tls_reason_general_tests;
