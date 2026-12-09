@@ -324,11 +324,31 @@ fn failure(file: &Path, cause: &str) -> TransportError {
 }
 
 fn read(file: &Path) -> Result<Vec<u8>, TransportError> {
-    std::fs::read(file).map_err(|error| match error.kind() {
+    std::fs::read(file).map_err(|error| read_failure(file, &error))
+}
+
+fn read_failure(file: &Path, error: &std::io::Error) -> TransportError {
+    match error.kind() {
         std::io::ErrorKind::NotFound => failure(file, "file not found"),
         std::io::ErrorKind::PermissionDenied => failure(file, "permission denied"),
         _ => failure(file, "could not be read"),
-    })
+    }
+}
+
+/// [`read`], refusing a file longer than `limit` bytes without reading past it.
+fn read_at_most(file: &Path, limit: u64) -> Result<Vec<u8>, TransportError> {
+    use std::io::Read as _;
+    let opened = std::fs::File::open(file).map_err(|error| read_failure(file, &error))?;
+    let mut bytes = Vec::new();
+    opened
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| read_failure(file, &error))?;
+    if u64::try_from(bytes.len()).is_ok_and(|len| len <= limit) {
+        Ok(bytes)
+    } else {
+        Err(failure(file, "the file is too large to be a PFX file"))
+    }
 }
 
 fn load_identity(
@@ -437,13 +457,17 @@ fn read_passphrase(
     })
 }
 
+/// The largest PFX file read. One holds a key and its chain — kilobytes — so anything
+/// past this is not one, and is neither read into memory nor handed to the parser.
+const MAX_PFX_LEN: u64 = 1024 * 1024;
+
 /// The certificate chain and PKCS#8 key inside the PFX at `path`.
 fn read_pfx(
     path: &Path,
     passphrase: &str,
 ) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), TransportError> {
     use p12_keystore::error::Error;
-    let bytes = read(path)?;
+    let bytes = read_at_most(path, MAX_PFX_LEN)?;
     let keystore = p12_keystore::KeyStore::from_pkcs12(
         &bytes,
         passphrase,
@@ -584,3 +608,7 @@ mod removal_tests;
 #[cfg(test)]
 #[path = "client_identity_proxy_roots_tests.rs"]
 mod proxy_roots_tests;
+
+#[cfg(test)]
+#[path = "client_identity_pfx_size_tests.rs"]
+mod pfx_size_tests;
