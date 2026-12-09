@@ -688,3 +688,7 @@ mod tests;
 #[cfg(test)]
 #[path = "variable_autocomplete_dismiss_tests.rs"]
 mod dismiss_tests;
+
+#[cfg(test)]
+#[path = "variable_autocomplete_tab_tests.rs"]
+mod tab_tests;

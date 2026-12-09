@@ -58,6 +58,10 @@ pub mod window {
         [
             /// Closes the window, asking about unsaved changes first.
             CloseWindow,
+            /// Moves keyboard focus to the next tab stop (Tab).
+            FocusNext,
+            /// Moves keyboard focus to the previous tab stop (Shift-Tab).
+            FocusPrevious,
         ]
     );
 }
