@@ -100,6 +100,11 @@ pub struct EventStreamView {
     state: StreamState,
     /// The window the view is shown in, for toasts; known after the first frame.
     window: Option<AnyWindowHandle>,
+    /// When the view started reading, for the stream's duration once it closes.
+    opened_at: std::time::Instant,
+    /// Spill failures that arrived before the first frame, shown once the window is
+    /// known rather than dropped.
+    unshown_failures: Vec<String>,
     /// The tokio side reads and prepares the events; the foreground side stores them.
     /// Dropping either ends the feed.
     _read: Task<anyhow::Result<()>>,
@@ -134,6 +139,8 @@ impl EventStreamView {
             log,
             state: StreamState::Streaming,
             window: None,
+            unshown_failures: Vec::new(),
+            opened_at: cx.background_executor().now(),
             _read: read,
             _feed: feed,
         }
@@ -185,14 +192,16 @@ impl EventStreamView {
             }
             cx.notify();
         });
-        if let Some(window) = self.window {
-            for message in failures {
-                show_toast(window, message, Severity::Error, cx);
+        match self.window {
+            Some(window) => {
+                for message in failures {
+                    show_toast(window, message, Severity::Error, cx);
+                }
             }
+            None => self.unshown_failures.extend(failures),
         }
         if let Some(reason) = closed {
-            self.state = StreamState::Closed(reason);
-            cx.notify();
+            self.close(reason, cx);
         }
     }
 
@@ -200,14 +209,36 @@ impl EventStreamView {
     fn reader_ended(&mut self, cx: &mut Context<Self>) {
         if self.state == StreamState::Streaming {
             self.stream.stop();
-            self.state = StreamState::Closed(CloseReason::Lost);
-            cx.notify();
+            self.close(CloseReason::Lost, cx);
         }
+    }
+
+    /// The stream is over: say why, and tell the host how long it ran and how many
+    /// bytes it carried, which the response's status line could not know when it
+    /// arrived.
+    fn close(&mut self, reason: CloseReason, cx: &mut Context<Self>) {
+        if self.state == StreamState::Streaming {
+            let raw = self.stream.raw();
+            let received = raw
+                .dropped
+                .saturating_add(u64::try_from(raw.bytes.len()).unwrap_or(u64::MAX));
+            let elapsed = cx
+                .background_executor()
+                .now()
+                .saturating_duration_since(self.opened_at);
+            cx.emit(StreamClosed { elapsed, received });
+        }
+        self.state = StreamState::Closed(reason);
+        cx.notify();
     }
 
     /// The first frame's deferred half of [`SessionLog::new_in`] (module docs).
     fn mount(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.window = Some(window.window_handle());
+        let window_handle = window.window_handle();
+        self.window = Some(window_handle);
+        for message in std::mem::take(&mut self.unshown_failures) {
+            show_toast(window_handle, message, Severity::Error, cx);
+        }
         self.log.update(cx, |log, cx| {
             if log.search_input().is_none() {
                 log.mount_search(window, cx);
@@ -274,6 +305,15 @@ impl Focusable for EventStreamView {
         self.focus_handle.clone()
     }
 }
+
+/// The stream closed after `elapsed`, having carried `received` bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StreamClosed {
+    pub elapsed: std::time::Duration,
+    pub received: u64,
+}
+
+impl gpui::EventEmitter<StreamClosed> for EventStreamView {}
 
 impl Render for EventStreamView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -456,3 +496,11 @@ fn close_text(reason: &CloseReason) -> String {
 #[cfg(test)]
 #[path = "event_stream_view_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "event_stream_view_unshown_tests.rs"]
+mod unshown_tests;
+
+#[cfg(test)]
+#[path = "event_stream_view_metrics_tests.rs"]
+mod metrics_tests;
