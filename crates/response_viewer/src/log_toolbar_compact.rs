@@ -10,19 +10,22 @@
 //! Escape or a press outside closes it and focus goes back to the Filter button.
 //!
 //! Every control here runs the same handler as the chip row's, so the actions, the
-//! clear confirmation, the export and the copy behave the same in both.
+//! clear confirmation and the export behave the same in both. Copy is the exception: here
+//! it copies the rows the filters show (the design's), and a single payload is copied
+//! from its expanded row or with the `CopyPayload` action.
 
 use std::rc::Rc;
 
 use api_model::SessionMessageKind;
 use gpui::{
-    Anchor, AnyElement, App, Context, FocusHandle, KeyDownEvent, MouseButton, Window, anchored,
-    deferred,
+    Anchor, AnyElement, App, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, Role,
+    Window, anchored, deferred,
 };
-use pustman_actions::message_log::{Clear, CopyPayload, Export, Pause, Resume};
+use pustman_actions::message_log::{Clear, Export, Pause, Resume};
 use ui::prelude::*;
 
 use crate::child_id;
+use crate::save_body::show_toast;
 use crate::session_log::{SessionLog, TimeMode};
 use crate::session_store::SessionDirection;
 
@@ -42,6 +45,9 @@ const CONTROL_HEIGHT_PX: f32 = 28.;
 const MENU_ROW_HEIGHT_PX: f32 = 28.;
 const MENU_PADDING_PX: f32 = 4.;
 const MENU_OFFSET_PX: f32 = 4.;
+
+/// Test hook: the count badge beside Filter while the type filter hides rows.
+pub const FILTER_COUNT_SELECTOR: &str = "message-log-filter-count";
 
 /// Test hook: the Filter popover.
 pub const FILTER_MENU_SELECTOR: &str = "message-log-filter-menu";
@@ -71,6 +77,33 @@ pub(crate) struct CompactToolbar {
 }
 
 impl SessionLog {
+    /// The toolbar's Copy (Figma WebSocket log): every row the filters show, as its
+    /// summary line — time, direction, type, size and preview, tab-separated. A row's own
+    /// payload is copied from its expanded view (and with the `CopyPayload` action).
+    pub fn copy_visible_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<usize> = self.store.read(cx).filtered().to_vec();
+        let lines: Vec<String> = rows
+            .into_iter()
+            .filter_map(|seq| self.summary(seq, cx))
+            .map(|row| {
+                format!(
+                    "{}\t{}\t{}\t{}\t{}",
+                    row.time, row.direction, row.kind, row.size, row.preview
+                )
+            })
+            .collect();
+        if lines.is_empty() {
+            show_toast(
+                window.window_handle(),
+                "No rows to copy: the log is empty or the filters hide every row.",
+                Severity::Warning,
+                cx,
+            );
+            return;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
+    }
+
     /// Draw the compact toolbar (the WebSocket tab's) instead of the chip row.
     pub fn use_compact_toolbar(&mut self, cx: &mut Context<Self>) {
         self.toolbar.compact = Some(CompactToolbar {
@@ -237,12 +270,8 @@ impl SessionLog {
                 Some(SessionDirection::Received),
             ));
 
-        let filter_label: SharedString = if types_active && hidden_rows > 0 {
-            format!("Filter · {hidden_rows} hidden").into()
-        } else {
-            SharedString::new_static("Filter")
-        };
-        let filter_button = Button::new(child_id(base, "filter"), filter_label)
+        let hidden_count = (types_active && hidden_rows > 0).then_some(hidden_rows);
+        let filter_button = Button::new(child_id(base, "filter"), "Filter")
             .size(ButtonSize::Medium)
             .style(if types_active || compact.filter_menu_open {
                 ButtonStyle::Tinted(TintColor::Accent)
@@ -273,11 +302,30 @@ impl SessionLog {
                     }
                 }
             });
-        let filter = div().relative().child(filter_button).children(
-            compact
-                .filter_menu_open
-                .then(|| self.render_filter_menu(compact, &hidden_kinds, cx)),
-        );
+        let badge = hidden_count.map(|count| {
+            let label = SharedString::from(format!(
+                "{count} {} hidden by the type filter",
+                if count == 1 { "row" } else { "rows" }
+            ));
+            div()
+                .id(child_id(base, "filter-count"))
+                .debug_selector(|| FILTER_COUNT_SELECTOR.to_owned())
+                .flex_none()
+                .role(Role::Status)
+                .aria_label(label.clone())
+                .tooltip(Tooltip::text(label).builder())
+                .child(Badge::new(SharedString::from(count.to_string())).severity(Severity::Info))
+        });
+        let filter = h_flex()
+            .relative()
+            .gap(DynamicSpacing::Base02.rems(cx))
+            .child(filter_button)
+            .children(badge)
+            .children(
+                compact
+                    .filter_menu_open
+                    .then(|| self.render_filter_menu(compact, &hidden_kinds, cx)),
+            );
 
         let icon_button =
             |name: &'static str,
@@ -355,13 +403,23 @@ impl SessionLog {
             .child(filter)
             .child(div().flex_1())
             .child(pause)
-            .child(icon_button(
-                "copy",
-                IconName::Copy,
-                "Copy the selected message's payload",
-                &CopyPayload,
-                |log, window, cx| log.copy_payload(&CopyPayload, window, cx),
-            ))
+            .child({
+                let weak = weak.clone();
+                IconButton::new(
+                    child_id(base, "copy"),
+                    IconName::Copy,
+                    Tooltip::text("Copy the rows the filters show, one per line"),
+                )
+                .size(ButtonSize::Default)
+                .on_click(move |_event, window, cx| {
+                    if weak
+                        .update(cx, |log, cx| log.copy_visible_rows(window, cx))
+                        .is_err()
+                    {
+                        // Handled: the log went away with its window.
+                    }
+                })
+            })
             .child(icon_button(
                 "export",
                 IconName::Download,
@@ -575,3 +633,11 @@ impl SessionLog {
 #[cfg(test)]
 #[path = "log_toolbar_compact_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_copy_rows_tests.rs"]
+mod copy_rows_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_filter_count_tests.rs"]
+mod filter_count_tests;
