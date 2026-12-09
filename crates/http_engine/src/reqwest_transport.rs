@@ -22,8 +22,9 @@ use futures::FutureExt;
 use futures::StreamExt;
 use futures::future::BoxFuture;
 use reqwest::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HOST, HeaderName, HeaderValue,
-    LOCATION, PROXY_AUTHORIZATION, USER_AGENT,
+    ACCEPT, AUTHORIZATION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH, CONTENT_LOCATION,
+    CONTENT_TYPE, COOKIE, HOST, HeaderName, HeaderValue, LOCATION, PROXY_AUTHORIZATION, TRAILER,
+    TRANSFER_ENCODING, USER_AGENT,
 };
 use url::Url;
 
@@ -373,7 +374,11 @@ async fn execute(
         // was, 303 always becomes GET, and 301/302 become GET only when the request did
         // not ask for its original method back. A body that leaves the method leaves the
         // request.
+        // HEAD stays HEAD whatever the status: a 303 answers with "see other", and
+        // turning a HEAD into a GET would download the very body HEAD avoids
+        // (RFC 9110 §15.4.4).
         let keep_method = match hop.status.as_u16() {
+            _ if method == api_model::Method::Head => true,
             307 | 308 => true,
             303 => false,
             _ => settings.follow_original_method,
@@ -383,10 +388,22 @@ async fn execute(
             body = RequestBody::None;
             // A content length that survives into the body-less GET announces bytes
             // it never sends, and servers wait for them; the content type named a body
-            // that is gone. The auto `Content-Type` goes with the body too:
+            // that is gone, and so did the other payload headers (a chunked
+            // `Transfer-Encoding` makes the server wait for chunks). The auto `Content-Type` goes with the body too:
             // [`exchange`] sends one only alongside a body.
             headers.retain(|header| {
-                !header_name_is_one_of(&header.name, &[CONTENT_LENGTH, CONTENT_TYPE])
+                !header_name_is_one_of(
+                    &header.name,
+                    &[
+                        CONTENT_LENGTH,
+                        CONTENT_TYPE,
+                        CONTENT_ENCODING,
+                        CONTENT_LANGUAGE,
+                        CONTENT_LOCATION,
+                        TRANSFER_ENCODING,
+                        TRAILER,
+                    ],
+                )
             });
         }
         // A hop is a new request: its headers are filtered against its own URL before
@@ -1158,3 +1175,7 @@ mod forget_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_auth_redirect_tests.rs"]
 mod auth_redirect_tests;
+
+#[cfg(test)]
+#[path = "reqwest_transport_redirect_method_tests.rs"]
+mod redirect_method_tests;
