@@ -73,6 +73,9 @@ mod clear_domain_tests;
 #[cfg(test)]
 #[path = "cookie_dialog_clear_confirm_tests.rs"]
 mod clear_confirm_tests;
+#[cfg(test)]
+#[path = "cookie_dialog_clear_refused_tests.rs"]
+mod clear_refused_tests;
 
 #[cfg(test)]
 #[path = "cookie_dialog_save_failure_tests.rs"]
@@ -411,8 +414,7 @@ impl CookieDialog {
         let Some(pending) = self.pending_clear.take() else {
             return;
         };
-        window.focus(&self.add_focus, cx);
-        let listed = pending.identities;
+        let listed = pending.identities.clone();
         if let Err(message) = self.change_jar(
             move |jar| {
                 for (domain, path, name) in &listed {
@@ -425,9 +427,15 @@ impl CookieDialog {
             },
             cx,
         ) {
+            // A refused clear removed nothing: the question stays open over its error, so
+            // the user can try again or cancel.
+            window.focus(&pending.confirm_focus, cx);
+            self.pending_clear = Some(pending);
             self.error = Some(message);
             cx.notify();
+            return;
         }
+        window.focus(&self.add_focus, cx);
     }
 
     /// The "Add cookie" control: a blank form where the list is (REQ-HTTP-08).

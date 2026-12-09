@@ -297,6 +297,8 @@ impl SessionLog {
             return;
         }
         self.toolbar.confirming_clear = false;
+        // A cleared log has no position to hold: it follows the next messages again.
+        self.toolbar.paused = false;
         let cleared = self.store.update(cx, |store, cx| {
             let cleared = store.clear();
             cx.notify();
@@ -316,7 +318,12 @@ impl SessionLog {
         cx: &mut Context<Self>,
     ) {
         let window_handle = window.window_handle();
-        let Some(seq) = self.selected else {
+        // A selection the filter now hides is no selection: Copy never takes a payload
+        // that is not on screen.
+        let selected = self
+            .selected
+            .filter(|seq| self.store.read(cx).filtered().contains(seq));
+        let Some(seq) = selected else {
             show_toast(
                 window_handle,
                 "Select a message to copy its payload.",
@@ -340,7 +347,11 @@ impl SessionLog {
         let kind = message.kind;
         match &message.payload {
             Payload::Inline(bytes) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(clipboard_text(kind, bytes)));
+                let text = clipboard_text(kind, bytes);
+                cx.write_to_clipboard(ClipboardItem::new_string(text.text));
+                if text.base64 {
+                    show_toast(window_handle, COPIED_AS_BASE64, Severity::Info, cx);
+                }
             }
             Payload::Spilled { len, .. } if *len > FULL_PAYLOAD_CAP => {
                 show_toast(
@@ -362,7 +373,12 @@ impl SessionLog {
                         })
                         .await;
                     cx.update(|cx| match copied {
-                        Ok(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                        Ok(text) => {
+                            cx.write_to_clipboard(ClipboardItem::new_string(text.text));
+                            if text.base64 {
+                                show_toast(window_handle, COPIED_AS_BASE64, Severity::Info, cx);
+                            }
+                        }
                         Err(error) => show_toast(
                             window_handle,
                             format!("Could not copy the payload — {error}"),
@@ -525,12 +541,13 @@ impl SessionLog {
              label: &'static str,
              icon: IconName,
              tooltip: &'static str,
+             action: &'static dyn gpui::Action,
              apply: fn(&mut SessionLog, &mut Window, &mut Context<SessionLog>)| {
                 let weak = weak.clone();
                 Button::new(child_id(base, name), label)
                     .size(ButtonSize::Compact)
                     .start_icon(Icon::new(icon).size(IconSize::Small))
-                    .tooltip(Tooltip::text(tooltip))
+                    .tooltip(Tooltip::for_action(tooltip, action))
                     .on_click(move |_event, window, cx| {
                         if weak.update(cx, |log, cx| apply(log, window, cx)).is_err() {
                             // Handled: the log went away with its window.
@@ -549,6 +566,7 @@ impl SessionLog {
                 "Resume",
                 IconName::Play,
                 "Follow new messages to the bottom",
+                &Resume,
                 |log, window, cx| log.resume(&Resume, window, cx),
             )
         } else {
@@ -557,6 +575,7 @@ impl SessionLog {
                 "Pause",
                 IconName::Pause,
                 "Stop following new messages; they keep arriving",
+                &Pause,
                 |log, window, cx| log.pause(&Pause, window, cx),
             )
         }
@@ -613,6 +632,7 @@ impl SessionLog {
                 "Copy",
                 IconName::Copy,
                 "Copy the selected message's payload",
+                &CopyPayload,
                 |log, window, cx| log.copy_payload(&CopyPayload, window, cx),
             ))
             .child(button(
@@ -620,6 +640,7 @@ impl SessionLog {
                 "Export",
                 IconName::Download,
                 "Export the session as JSON lines",
+                &Export,
                 |log, window, cx| log.export(&Export, window, cx),
             ))
             .child(
@@ -632,6 +653,7 @@ impl SessionLog {
                             "Clear",
                             IconName::Trash,
                             "Remove every message from the log",
+                            &Clear,
                             |log, window, cx| log.clear(&Clear, window, cx),
                         )
                         .focus_handle(self.toolbar.clear_focus.clone()),
@@ -655,11 +677,27 @@ impl SessionLog {
     }
 }
 
+/// What a copy of a payload that is not text says: the clipboard holds base64, which the
+/// user would otherwise take for the payload itself.
+const COPIED_AS_BASE64: &str = "The payload is not text, so it was copied as base64.";
+
+/// A payload as clipboard text, and whether it had to be base64.
+struct ClipboardText {
+    text: String,
+    base64: bool,
+}
+
 /// A payload as clipboard text: text as it is, anything else as base64.
-fn clipboard_text(kind: SessionMessageKind, bytes: &[u8]) -> String {
+fn clipboard_text(kind: SessionMessageKind, bytes: &[u8]) -> ClipboardText {
     match std::str::from_utf8(bytes) {
-        Ok(text) if kind != SessionMessageKind::Binary => text.to_owned(),
-        _ => base64::engine::general_purpose::STANDARD.encode(bytes),
+        Ok(text) if kind != SessionMessageKind::Binary => ClipboardText {
+            text: text.to_owned(),
+            base64: false,
+        },
+        _ => ClipboardText {
+            text: base64::engine::general_purpose::STANDARD.encode(bytes),
+            base64: true,
+        },
     }
 }
 
@@ -699,3 +737,11 @@ mod confirm_tests;
 #[cfg(test)]
 #[path = "log_toolbar_export_tests.rs"]
 mod export_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_clear_pause_tests.rs"]
+mod clear_pause_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_copy_tests.rs"]
+mod copy_tests;

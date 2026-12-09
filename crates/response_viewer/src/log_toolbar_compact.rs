@@ -283,21 +283,27 @@ impl SessionLog {
             |name: &'static str,
              icon: IconName,
              tooltip: &'static str,
+             action: &'static dyn gpui::Action,
              apply: fn(&mut SessionLog, &mut Window, &mut Context<SessionLog>)| {
                 let weak = weak.clone();
-                IconButton::new(child_id(base, name), icon, Tooltip::text(tooltip))
-                    .size(ButtonSize::Default)
-                    .on_click(move |_event, window, cx| {
-                        if weak.update(cx, |log, cx| apply(log, window, cx)).is_err() {
-                            // Handled: the log went away with its window.
-                        }
-                    })
+                IconButton::new(
+                    child_id(base, name),
+                    icon,
+                    Tooltip::for_action(tooltip, action),
+                )
+                .size(ButtonSize::Default)
+                .on_click(move |_event, window, cx| {
+                    if weak.update(cx, |log, cx| apply(log, window, cx)).is_err() {
+                        // Handled: the log went away with its window.
+                    }
+                })
             };
         let pause = if self.toolbar.paused {
             icon_button(
                 "pause-resume",
                 IconName::Play,
                 "Resume: follow new messages to the bottom",
+                &Resume,
                 |log, window, cx| log.resume(&Resume, window, cx),
             )
         } else {
@@ -305,6 +311,7 @@ impl SessionLog {
                 "pause-resume",
                 IconName::Pause,
                 "Pause: stop following new messages; they keep arriving",
+                &Pause,
                 |log, window, cx| log.pause(&Pause, window, cx),
             )
         }
@@ -352,12 +359,14 @@ impl SessionLog {
                 "copy",
                 IconName::Copy,
                 "Copy the selected message's payload",
+                &CopyPayload,
                 |log, window, cx| log.copy_payload(&CopyPayload, window, cx),
             ))
             .child(icon_button(
                 "export",
                 IconName::Download,
                 "Export… the session as JSON lines",
+                &Export,
                 |log, window, cx| log.export(&Export, window, cx),
             ))
             .child(
@@ -369,6 +378,7 @@ impl SessionLog {
                             "clear",
                             IconName::Trash,
                             "Clear: remove every message from the log",
+                            &Clear,
                             |log, window, cx| log.clear(&Clear, window, cx),
                         )
                         .focus_handle(self.toolbar.clear_focus.clone()),
