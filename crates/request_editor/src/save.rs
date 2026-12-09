@@ -162,9 +162,14 @@ pub fn gone_message(name: &str) -> String {
     )
 }
 
-/// Record where `item` was just written or read, for display.
+/// Record where `item` was just written or read, for display — unless no window has
+/// `root` open any more: a save or a disk change that lands after its folder closed must
+/// not bring back an entry [`forget_closed_roots`] already dropped.
 pub(super) fn record_placement(root: &Path, item: Item, cx: &mut App) {
     let mut files = registry(cx);
+    if !files.iter().any(|file| file.root == root) && !is_open_root(root, cx) {
+        return;
+    }
     match files
         .iter_mut()
         .find(|file| file.root == root && file.item.id() == item.id())
@@ -215,6 +220,17 @@ fn forget_closed_roots(open_roots: &[PathBuf], cx: &mut App) {
         .filter(|file| open_roots.contains(&file.root))
         .collect::<Vec<_>>();
     cx.set_global(RequestFiles(files));
+}
+
+/// Whether some window has `root` open now.
+fn is_open_root(root: &Path, cx: &App) -> bool {
+    cx.try_global::<Wiring>().is_some_and(|wiring| {
+        wiring
+            .openers
+            .iter()
+            .filter_map(WeakEntity::upgrade)
+            .any(|opener| opener.read(cx).root() == Some(root))
+    })
 }
 
 /// Drop `id`'s entry under `root` — `disk_change` saw its file go.
@@ -322,6 +338,20 @@ pub fn init(cx: &mut App) {
                 adopt_snapshot(snapshot, cx);
             }
         });
+        // A window closing closes its folder too: entries no other window keeps open
+        // go with it, not only at the next open.
+        cx.on_release(|_opener, cx| {
+            let open_roots: Vec<PathBuf> = cx
+                .try_global::<Wiring>()
+                .map(|wiring| wiring.openers.clone())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(WeakEntity::upgrade)
+                .filter_map(|other| other.read(cx).root().map(Path::to_path_buf))
+                .collect();
+            forget_closed_roots(&open_roots, cx);
+        })
+        .detach();
         let weak = cx.weak_entity();
         let wiring = cx.default_global::<Wiring>();
         wiring.openers.retain(|opener| opener.upgrade().is_some());
@@ -512,15 +542,9 @@ pub(crate) trait SavesToFile: Sized + 'static {
     /// The save found no file where the tab had one: flag the tab.
     fn mark_gone(&mut self, cx: &mut Context<Self>);
     /// `written` landed in the tab's file: it is the saved baseline now (with the name
-    /// the file kept, when the tab did not rename it), and a "save again" pressed while
-    /// it was written runs now if the draft moved on ([`start_save`]).
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    );
+    /// the file kept, when the tab did not rename it). A "save again" pressed while it
+    /// was written is [`land_save`]'s to run, against the folder open by then.
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>);
 }
 
 /// `workspace::Save` on `editor`'s tab (the module docs): one save at a time, the window's
@@ -659,13 +683,15 @@ fn land_save<T: SavesToFile>(
             record_placement(&file.root, file.item, cx);
             let save_again = write_finished(owner, cx);
             if tab
-                .update(cx, |editor, cx| {
-                    editor.adopt_written(written, window_handle, save_again, cx);
-                })
+                .update(cx, |editor, cx| editor.adopt_written(written.clone(), cx))
                 .is_err()
             {
                 // The tab closed while the save ran; its file holds the request all the
                 // same.
+                return;
+            }
+            if save_again {
+                save_again_in_window(tab, written, window_handle, cx);
             }
         }
         SaveOutcome::Failed(message) => {
@@ -702,6 +728,32 @@ fn land_save<T: SavesToFile>(
             }
         }
     }
+}
+
+/// The "save again" pressed while a save ran: save the tab once more if its draft moved
+/// on from `written` — through the same path a press takes, so the folder is the one the
+/// window has open *now*. A folder switched mid-write gets the draft resolved there (or
+/// the "no workspace" message), never written back into the folder that was closed.
+/// Deferred: the window cannot be updated while it is on the update stack.
+fn save_again_in_window<T: SavesToFile>(
+    tab: WeakEntity<T>,
+    written: Request,
+    window_handle: AnyWindowHandle,
+    cx: &mut App,
+) {
+    cx.defer(move |cx| {
+        let saved = window_handle.update(cx, |_root, window, cx| {
+            tab.update(cx, |editor, cx| {
+                if editor.draft_request() != written {
+                    save_confirmed(editor, window, cx);
+                }
+            })
+        });
+        if !matches!(saved, Ok(Ok(()))) {
+            // Handled: the window or the tab closed in between; there is nothing left
+            // to save again.
+        }
+    });
 }
 
 /// The tab never had a file in its folder: the "Save to…" picker asks where.
@@ -764,13 +816,15 @@ pub(crate) fn offer_save_to<T: SavesToFile>(
             };
             record_placement(&file.root, file.item, cx);
             if tab
-                .update(cx, |editor, cx| {
-                    editor.adopt_written(written, window_handle, save_again, cx);
-                })
+                .update(cx, |editor, cx| editor.adopt_written(written.clone(), cx))
                 .is_err()
             {
                 // The tab closed while the write ran; its file holds the request all
                 // the same.
+                return;
+            }
+            if save_again {
+                save_again_in_window(tab, written, window_handle, cx);
             }
         }),
     };
@@ -878,13 +932,7 @@ impl SavesToFile for RequestEditor {
         cx.notify();
     }
 
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>) {
         let Request::Http(written) = written else {
             return;
         };
@@ -900,11 +948,6 @@ impl SavesToFile for RequestEditor {
         }
         self.file_gone = None;
         cx.notify();
-        if save_again && self.draft != self.saved {
-            // "Save again": the press asked for another save while this one ran, and the
-            // draft moved on.
-            start_save(self, window_handle, cx);
-        }
     }
 }
 
@@ -955,3 +998,7 @@ mod literal_secret_tests;
 #[cfg(test)]
 #[path = "save_tab_strip_tests.rs"]
 mod tab_strip_tests;
+
+#[cfg(test)]
+#[path = "save_again_folder_tests.rs"]
+mod again_folder_tests;

@@ -49,8 +49,8 @@ use api_model::{Auth, Body, GraphQlRequest, HttpRequest, ItemId, Method, RawLang
 use console::{ConsoleStore, record_error_as, record_outcome_as, record_warnings_as};
 use gpui::Role;
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Context, ElementId, Entity, FocusHandle,
-    Focusable, IntoElement, ParentElement, Render, SharedString, Subscription, Task, Window,
+    AnyElement, App, AppContext, Context, ElementId, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Subscription, Task, Window,
 };
 use http_engine::graphql::{self, GraphQlError, GraphQlSendInput};
 use http_engine::{
@@ -76,7 +76,7 @@ use crate::oauth2_form::{self, OAuth2TokenHost};
 use crate::open_item::{OpenItemError, RequestKind, register_opener};
 use crate::response_split::SPLIT_HANDLE_SELECTOR;
 use crate::restore_binding;
-use crate::save::{SavesToFile, file_in, save_tab, start_save, window_root};
+use crate::save::{SavesToFile, file_in, save_tab, window_root};
 use crate::send::{InlineError, RequestClient};
 use crate::settings_tab::{SettingsTab, SettingsTabEvent};
 use crate::unresolved_warning::{
@@ -2020,13 +2020,7 @@ impl SavesToFile for GraphQlEditor {
         cx.notify();
     }
 
-    fn adopt_written(
-        &mut self,
-        written: Request,
-        window_handle: AnyWindowHandle,
-        save_again: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn adopt_written(&mut self, written: Request, cx: &mut Context<Self>) {
         let Request::GraphQl(written) = written else {
             return;
         };
@@ -2042,9 +2036,6 @@ impl SavesToFile for GraphQlEditor {
         }
         self.file_gone = false;
         cx.notify();
-        if save_again && self.draft != self.saved {
-            start_save(self, window_handle, cx);
-        }
     }
 }
 
