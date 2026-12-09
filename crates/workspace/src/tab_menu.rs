@@ -33,6 +33,8 @@ pub(crate) const CLOSE_ENTRY: &str = "Close";
 pub(crate) const CLOSE_OTHERS_ENTRY: &str = "Close Other Tabs";
 pub(crate) const CLOSE_RIGHT_ENTRY: &str = "Close Tabs to the Right";
 pub(crate) const CLOSE_ALL_ENTRY: &str = "Close All Tabs";
+pub(crate) const PIN_ENTRY: &str = "Pin Tab";
+pub(crate) const UNPIN_ENTRY: &str = "Unpin Tab";
 
 gpui::actions!(
     pane,
@@ -224,7 +226,17 @@ impl Pane {
                     menu.disabled_entry(label)
                 };
             }
-            menu
+            let pane = pane.clone();
+            menu.separator().entry(
+                if pinned { UNPIN_ENTRY } else { PIN_ENTRY },
+                move |_event, _window, cx| {
+                    if let Err(_released) =
+                        pane.update(cx, |pane, cx| pane.set_pinned(entity_id, !pinned, cx))
+                    {
+                        // Handled: the pane is gone; nothing to pin.
+                    }
+                },
+            )
         });
         let dismissed = cx.subscribe_in(&menu, window, |pane, _menu, event, window, cx| {
             if *event == ContextMenuEvent::Dismissed {
@@ -314,3 +326,7 @@ impl Pane {
 #[cfg(test)]
 #[path = "tab_menu_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tab_menu_pin_tests.rs"]
+mod pin_tests;
