@@ -42,6 +42,10 @@ use crate::open_entry::open_entry_recorded_in;
 mod tests;
 
 #[cfg(test)]
+#[path = "history_cancelled_state_tests.rs"]
+mod cancelled_state_tests;
+
+#[cfg(test)]
 #[path = "history_summary_tests.rs"]
 mod summary_tests;
 
@@ -1089,13 +1093,17 @@ fn entry_state(entry: &HistoryEntry) -> Option<EntryState> {
         Some("interrupted") => return Some(EntryState::Interrupted),
         _ => {}
     }
+    let error = summary.get("error").and_then(serde_json::Value::as_str);
+    // Rows written before the recorder stored every cancel one way name it as the
+    // `"cancelled"` error kind; both are a cancel, not a failure.
     if summary
         .get("cancelled")
         .and_then(serde_json::Value::as_bool)
         == Some(true)
+        || error == Some("cancelled")
     {
         Some(EntryState::Cancelled)
-    } else if summary.get("error").is_some_and(|error| error.is_string()) {
+    } else if error.is_some() {
         Some(EntryState::Failed)
     } else {
         None
