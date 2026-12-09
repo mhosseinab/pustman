@@ -173,7 +173,8 @@ impl RequestEditor {
         // them again — `{{variables}}` must keep resolving against one set everywhere
         //.
         self.refresh_highlights(cx);
-        self.inline_error = None;
+        // The old request's errors, the TLS offer's included, do not describe this one.
+        self.clear_stale_error();
         cx.notify();
         // The paste happened in the URL field; the rebuilt bar is a new field to type
         // in, so the cursor goes where the user left it.
@@ -192,3 +193,7 @@ mod banner_tests;
 #[cfg(test)]
 #[path = "replace_request_fields_tests.rs"]
 mod replace_request_fields_tests;
+
+#[cfg(test)]
+#[path = "curl_paste_tls_offer_tests.rs"]
+mod tls_offer_tests;
