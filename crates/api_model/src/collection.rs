@@ -4,9 +4,13 @@
 //! array of ids (`order`) rather than embedding them, so concurrent edits touch one file
 //! each (REQ-WSP-01). The `children` field is therefore the in-memory tree assembled from
 //! those files (or from an import) and is not serialized.
+//!
+//! `Debug` names each `extra` map's keys but prints none of their values: an import keeps
+//! unknown fields verbatim, and a credential can sit in any of them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt;
 
 use crate::ItemId;
 use crate::auth::Auth;
@@ -14,7 +18,7 @@ use crate::request::Request;
 use crate::variable::Variable;
 
 /// `pustman.json`: the identity of one workspace folder (PRD §6.1).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {
     pub id: ItemId,
     pub name: String,
@@ -26,7 +30,7 @@ pub struct Workspace {
 }
 
 /// One collection: metadata, auth, variables and the order of its children.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Collection {
     pub id: ItemId,
     pub name: String,
@@ -50,7 +54,7 @@ pub struct Collection {
 }
 
 /// One folder: metadata, auth and the order of its children (PRD §4).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Folder {
     pub id: ItemId,
     pub name: String,
@@ -90,6 +94,46 @@ impl From<Folder> for Child {
 impl From<Request> for Child {
     fn from(request: Request) -> Self {
         Child::Request(request)
+    }
+}
+
+impl fmt::Debug for Workspace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Workspace")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("format_version", &self.format_version)
+            .field("extra", &self.extra.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+impl fmt::Debug for Collection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Collection")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("description", &self.description)
+            .field("auth", &self.auth)
+            .field("variables", &self.variables)
+            .field("order", &self.order)
+            .field("children", &self.children)
+            .field("extra", &self.extra.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+impl fmt::Debug for Folder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Folder")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("description", &self.description)
+            .field("auth", &self.auth)
+            .field("children", &self.children)
+            .field("order", &self.order)
+            .field("extra", &self.extra.keys().collect::<Vec<_>>())
+            .finish()
     }
 }
 

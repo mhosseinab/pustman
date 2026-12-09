@@ -412,8 +412,19 @@ pub fn setting_group_selector(title: &str) -> String {
     format!("websocket-settings-group-{title}")
 }
 
-/// A text control's box width, for rows the editor adds beside these.
-pub(crate) const CONTROL_COLUMN_WIDTH_PX: f32 = FIELD_BOX_WIDTH_PX;
+/// `field` laid out as the numeric rows lay out theirs: the box, the `FormField` gap,
+/// then an empty unit slot, in the same column width — so a box the editor adds beside
+/// these (the Closing rows) lines up with theirs on both edges.
+pub(crate) fn unit_column(field: AnyElement, cx: &App) -> AnyElement {
+    h_flex()
+        .flex_none()
+        .w(px_to_rems(FIELD_COLUMN_WIDTH_PX))
+        // `FormField`'s gap between its box and its trailing slot.
+        .gap(DynamicSpacing::Base06.rems(cx))
+        .child(div().flex_1().min_w_0().child(field))
+        .child(div().flex_none().w(px_to_rems(UNIT_WIDTH_PX)))
+        .into_any_element()
+}
 
 impl Render for WebSocketSettingsTab {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

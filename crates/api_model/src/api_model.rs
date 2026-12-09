@@ -191,3 +191,7 @@ pub(crate) fn extra_to_map(
 mod tests;
 pub use auth_oauth1::{OAuth1Auth, OAuth1Placement, OAuth1SignatureMethod};
 pub use openapi_swagger2::import_swagger2;
+
+#[cfg(test)]
+#[path = "extra_debug_redaction_tests.rs"]
+mod extra_debug_redaction_tests;

@@ -100,8 +100,7 @@ use crate::session_recording::SessionRecording;
 use crate::url_bar::{UrlBar, UrlBarEvent};
 use crate::variable_line::{LineInputs, VariableLine, VariableLineEntry, VariableLineHost};
 use crate::websocket_editor::websocket_settings_tab::{
-    CONTROL_COLUMN_WIDTH_PX, UNIT_WIDTH_PX, WebSocketSettingsTab, WebSocketSettingsTabEvent,
-    setting_group, setting_row,
+    WebSocketSettingsTab, WebSocketSettingsTabEvent, setting_group, setting_row, unit_column,
 };
 use crate::workspace_connect::{KeptUnbound, WorkspaceConnect, render_notice};
 use crate::{HistoryOrigin, OpenedFromHistory, REQUEST_EDITOR_CONTEXT, SecretSources};
@@ -127,6 +126,9 @@ pub const MAX_CLOSE_REASON_BYTES: usize = 123;
 pub const DISCONNECT_POPOVER_SELECTOR: &str = "websocket-disconnect-popover";
 pub const SAVED_POPOVER_SELECTOR: &str = "websocket-saved-popover";
 pub const SETTINGS_CLOSING_SELECTOR: &str = "websocket-settings-closing";
+/// Test hooks: the Settings tab's Closing boxes.
+pub const SETTINGS_CLOSE_CODE_SELECTOR: &str = "websocket-settings-close-code";
+pub const SETTINGS_CLOSE_REASON_SELECTOR: &str = "websocket-settings-close-reason";
 pub const SAVE_NAME_POPOVER_SELECTOR: &str = "websocket-save-name-popover";
 /// The composer toolbar and the editor under it.
 pub const COMPOSER_TOOLBAR_SELECTOR: &str = "websocket-composer-toolbar";
@@ -1764,13 +1766,14 @@ impl WebSocketEditor {
     /// The Settings tab, grouped: Connection, Closing. "Show ping/pong" lives only in the
     /// log's Filter popover, so one switch owns it.
     fn render_settings_tab(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let field = |input: &Entity<TextInput>| {
-            framed_input(input, window, cx)
-                .flex_none()
-                .w(px_to_rems(CONTROL_COLUMN_WIDTH_PX))
-                // The numeric rows' unit slot, so every box's right edge lines up.
-                .mr(px_to_rems(UNIT_WIDTH_PX))
-                .into_any_element()
+        let field = |input: &Entity<TextInput>, selector: &'static str| {
+            unit_column(
+                framed_input(input, window, cx)
+                    .w_full()
+                    .debug_selector(move || selector.to_owned())
+                    .into_any_element(),
+                cx,
+            )
         };
         v_flex()
             .id("websocket-settings")
@@ -1798,13 +1801,16 @@ impl WebSocketEditor {
                 SharedString::new_static(
                     "The code Disconnect starts with: 1000 is a normal closure",
                 ),
-                field(&self.default_close_code_input),
+                field(&self.default_close_code_input, SETTINGS_CLOSE_CODE_SELECTOR),
                 cx,
             ))
             .child(setting_row(
                 SharedString::new_static("Default close reason"),
                 SharedString::new_static("The reason Disconnect starts with, up to 123 bytes"),
-                field(&self.default_close_reason_input),
+                field(
+                    &self.default_close_reason_input,
+                    SETTINGS_CLOSE_REASON_SELECTOR,
+                ),
                 cx,
             ))
             .into_any_element()
@@ -2735,3 +2741,7 @@ mod polish_tests;
 #[cfg(test)]
 #[path = "websocket_ping_pong_switch_tests.rs"]
 mod ping_pong_switch_tests;
+
+#[cfg(test)]
+#[path = "websocket_closing_align_tests.rs"]
+mod closing_align_tests;

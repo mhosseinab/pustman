@@ -977,7 +977,7 @@ fn make_field_input(
     window: &mut Window,
     cx: &mut Context<AuthTab>,
 ) -> (Entity<TextInput>, Subscription) {
-    let input = make_input(id.placeholder(), masked, window, cx);
+    let input = make_input(id.label(), id.placeholder(), masked, window, cx);
     let subscription = cx.subscribe_in(&input, window, move |tab, input, event, _window, cx| {
         tab.on_form_field_changed(id, input, event, cx);
     });

@@ -71,6 +71,9 @@ pub(crate) enum DigestRefusal {
     /// Digest challenges came, none with the algorithm the user chose. Answering another
     /// would be a silent downgrade (e.g. SHA-256 → MD5).
     AlgorithmNotOffered(DigestAlgorithm),
+    /// A Digest challenge without the `nonce` or `realm` every challenge must carry
+    /// (RFC 7616 §3.3): the server's answer is malformed, not missing an algorithm.
+    MalformedChallenge,
     /// The chosen algorithm's challenge offers only `qop=auth-int`.
     AuthIntOnly,
     /// The chosen algorithm's challenge names no qop (RFC 2069): no nonce count.
@@ -97,6 +100,9 @@ impl DigestRefusal {
                 "Digest {} when the server does not offer it",
                 algorithm.as_str()
             ),
+            DigestRefusal::MalformedChallenge => {
+                "Digest with a malformed challenge (no nonce or realm)".to_string()
+            }
             DigestRefusal::AuthIntOnly => "Digest with qop=auth-int".to_string(),
             DigestRefusal::NoQop => "Digest without qop (RFC 2069)".to_string(),
             DigestRefusal::BodyNotReplayable => "Digest with a file or form-data body".to_string(),
@@ -153,10 +159,21 @@ fn answer_with(
             .iter()
             .filter(|challenge| challenge.scheme.eq_ignore_ascii_case("Digest"))
         {
-            // A Digest challenge `http-auth` rejects names an algorithm it cannot do.
+            // A Digest challenge `http-auth` rejects is malformed (no nonce or realm) or
+            // names an algorithm it cannot do.
             let Ok(mut client) = DigestClient::try_from(challenge) else {
-                refusal =
-                    refusal.max_specific(DigestRefusal::AlgorithmNotOffered(credentials.algorithm));
+                let has = |name: &str| {
+                    challenge
+                        .params
+                        .iter()
+                        .any(|(param, _)| param.eq_ignore_ascii_case(name))
+                };
+                let reason = if has("nonce") && has("realm") {
+                    DigestRefusal::AlgorithmNotOffered(credentials.algorithm)
+                } else {
+                    DigestRefusal::MalformedChallenge
+                };
+                refusal = refusal.max_specific(reason);
                 continue;
             };
             if (client.algorithm(), client.session()) != wanted {
@@ -206,7 +223,7 @@ impl DigestRefusal {
     fn rank(self) -> u8 {
         match self {
             DigestRefusal::NoChallenge => 0,
-            DigestRefusal::AlgorithmNotOffered(_) => 1,
+            DigestRefusal::AlgorithmNotOffered(_) | DigestRefusal::MalformedChallenge => 1,
             DigestRefusal::NoQop | DigestRefusal::AuthIntOnly => 2,
             DigestRefusal::BodyNotReplayable
             | DigestRefusal::Redirected
@@ -249,3 +266,7 @@ pub(crate) mod digest_test_support;
 #[cfg(test)]
 #[path = "digest_challenge_parsing_tests.rs"]
 mod challenge_parsing_tests;
+
+#[cfg(test)]
+#[path = "digest_malformed_challenge_tests.rs"]
+mod malformed_challenge_tests;
