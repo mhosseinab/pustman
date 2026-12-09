@@ -312,6 +312,7 @@ async fn execute(
     let auto_headers = request.auto_headers;
     let mut body = request.body;
     let auth_header_names = request.auth_header_names;
+    let auth_in_body = request.auth_in_body;
     let mut chain: Vec<RedirectHop> = Vec::new();
 
     // Cookies are a per-send choice (REQ-HTTP-09 `disable_cookie_jar`): no jar lookup,
@@ -356,6 +357,26 @@ async fn execute(
             return Ok(final_response(hop, chain));
         };
 
+        // REQ-HTTP-09 `follow_original_method`: 307/308 always resend the request as it
+        // was, 303 always becomes GET, and 301/302 become GET only when the request did
+        // not ask for its original method back. A body that leaves the method leaves the
+        // request.
+        // HEAD stays HEAD whatever the status: a 303 answers with "see other", and
+        // turning a HEAD into a GET would download the very body HEAD avoids
+        // (RFC 9110 §15.4.4).
+        let keep_method = match hop.status.as_u16() {
+            _ if method == api_model::Method::Head => true,
+            307 | 308 => true,
+            303 => false,
+            _ => settings.follow_original_method,
+        };
+        // A body signed by the auth (OAuth 1.0 in the form body) is replayed as it is
+        // by a 307/308: following one to another origin would hand that server the
+        // signature. The redirect response stands instead.
+        if auth_in_body && keep_method && url.origin() != location.origin() {
+            return Ok(final_response(hop, chain));
+        }
+
         // The hop is recorded before the limit is checked, so the chain of a
         // `TooManyRedirects` ends on the hop that could not be followed.
         chain.push(RedirectHop {
@@ -370,19 +391,6 @@ async fn execute(
             return Err(TransportError::TooManyRedirects { chain });
         }
 
-        // REQ-HTTP-09 `follow_original_method`: 307/308 always resend the request as it
-        // was, 303 always becomes GET, and 301/302 become GET only when the request did
-        // not ask for its original method back. A body that leaves the method leaves the
-        // request.
-        // HEAD stays HEAD whatever the status: a 303 answers with "see other", and
-        // turning a HEAD into a GET would download the very body HEAD avoids
-        // (RFC 9110 §15.4.4).
-        let keep_method = match hop.status.as_u16() {
-            _ if method == api_model::Method::Head => true,
-            307 | 308 => true,
-            303 => false,
-            _ => settings.follow_original_method,
-        };
         if !keep_method {
             method = api_model::Method::Get;
             body = RequestBody::None;
@@ -1079,8 +1087,9 @@ fn tls_error_text(error: &(dyn std::error::Error + 'static)) -> Option<String> {
 /// `Error::Other` — are opaque platform text that can embed the requested name too.
 /// The requested name is resolved text that can carry a secret (PRD §7) while
 /// `Tls.reason` prints unredacted in `Debug` (`error.rs`): no name survives this
-/// function. Every other reason — `UnknownIssuer` and the rest — is kept as reported;
-/// none of them names a host.
+/// function, and neither does the free text of rustls' `Error::General`. Every other
+/// reason — `UnknownIssuer` and the rest — is kept as reported; none of them names a
+/// host.
 fn tls_reason(text: &str) -> String {
     const NAME_MISMATCH: &str = "certificate not valid for name";
     // macOS: rustls-platform-verifier maps `errSecHostNameMismatch` to the bare
@@ -1088,8 +1097,13 @@ fn tls_reason(text: &str) -> String {
     const PLATFORM_NAME_MISMATCH: &str = "NotValidForName";
     const OTHER_PAYLOAD: &str = "Other(OtherError(";
     const OTHER_ERROR: &str = "other error: ";
+    // rustls' `Error::General` carries free text, which the platform verifier fills with
+    // whatever the OS reported: only the fact of the failure is kept.
+    const GENERAL_ERROR: &str = "unexpected error: ";
     if text.contains(OTHER_PAYLOAD) || text.contains(OTHER_ERROR) {
         "the platform rejected the server certificate".to_string()
+    } else if text.contains(GENERAL_ERROR) {
+        "the TLS handshake failed with an unexpected error".to_string()
     } else if text.contains(NAME_MISMATCH) || text.contains(PLATFORM_NAME_MISMATCH) {
         "invalid peer certificate: certificate not valid for name".to_string()
     } else {
@@ -1219,3 +1233,11 @@ mod redirect_method_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_multipart_type_tests.rs"]
 mod multipart_type_tests;
+
+#[cfg(test)]
+#[path = "reqwest_transport_body_auth_redirect_tests.rs"]
+mod body_auth_redirect_tests;
+
+#[cfg(test)]
+#[path = "tls_reason_general_tests.rs"]
+mod tls_reason_general_tests;
