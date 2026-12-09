@@ -31,6 +31,10 @@ use crate::workspace_open::WorkspaceOpen;
 #[path = "read_only_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "read_only_versions_tests.rs"]
+mod versions_tests;
+
 /// What the banner states — the one fact the user needs at a glance: this workspace is
 /// read-only and why (REQ-WSP-04).
 pub const READ_ONLY_MESSAGE: &str =
