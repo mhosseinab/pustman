@@ -7,6 +7,7 @@
 //! so the settings file can be shared or committed without leaking one.
 
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::PathBuf;
 
@@ -38,7 +39,7 @@ pub enum ProxyScheme {
 }
 
 /// Where requests go before they reach the server.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub enum ProxyMode {
     /// Use the operating system's proxy configuration.
@@ -55,6 +56,35 @@ pub enum ProxyMode {
     },
     /// Connect directly.
     None,
+}
+
+/// A manual proxy's host is whatever the settings file holds, and a pasted
+/// `user:password@proxy` would print its password: everything up to the last `@` is
+/// redacted. The send path refuses such a host outright (`http_engine`'s proxy rules).
+impl fmt::Debug for ProxyMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ProxyMode::System => f.write_str("System"),
+            ProxyMode::None => f.write_str("None"),
+            ProxyMode::Manual {
+                scheme,
+                host,
+                port,
+                auth_secret,
+            } => {
+                let host = match host.rsplit_once('@') {
+                    Some((_userinfo, host)) => format!("<redacted>@{host}"),
+                    None => host.clone(),
+                };
+                f.debug_struct("Manual")
+                    .field("scheme", scheme)
+                    .field("host", &host)
+                    .field("port", port)
+                    .field("auth_secret", auth_secret)
+                    .finish()
+            }
+        }
+    }
 }
 
 /// The outgoing proxy and the hosts that skip it.
@@ -295,6 +325,10 @@ fn normalize_host(host: &str) -> String {
 #[cfg(test)]
 #[path = "network_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "network_debug_tests.rs"]
+mod debug_tests;
 
 #[cfg(test)]
 #[path = "network_port_tests.rs"]
