@@ -235,7 +235,7 @@ impl Body {
 
 /// One HTTP request, the only request kind v1 models (later milestones add
 /// GraphQL, WebSocket, Socket.IO, gRPC and MQTT variants additively).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct HttpRequest {
     pub id: ItemId,
     pub name: String,
@@ -259,6 +259,29 @@ pub struct HttpRequest {
     /// (REQ-MODEL-02).
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl fmt::Debug for HttpRequest {
+    /// Names and shape only: a URL's query, a parameter or header value, a body and the
+    /// auth's credentials can all carry secrets, so none of them print.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let keys = |rows: &[KeyValue]| rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
+        let url = crate::redact::url_for_display(&self.url);
+        f.debug_struct("HttpRequest")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("method", &self.method)
+            .field("url", &url)
+            .field("params", &keys(&self.params))
+            .field("path_variables", &keys(&self.path_variables))
+            .field("headers", &keys(&self.headers))
+            .field("body", &"<redacted>")
+            .field("auth", &self.auth)
+            .field("settings", &self.settings)
+            .field("examples", &self.examples.len())
+            .field("extra", &self.extra.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 /// A collection item that can send something (PRD §4).
