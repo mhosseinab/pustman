@@ -217,6 +217,10 @@ mod edit_secret_tests;
 mod edit_secret_disabled_tests;
 
 #[cfg(test)]
+#[path = "env_editor_set_it_disabled_tests.rs"]
+mod set_it_disabled_tests;
+
+#[cfg(test)]
 #[path = "env_editor_read_only_tests.rs"]
 mod env_editor_read_only_tests;
 
@@ -2385,6 +2389,13 @@ impl Aim {
                 editor.update(cx, |editor, cx| {
                     editor.add_or_aim(name, *secret, *ticket, window, cx)
                 });
+                // Only a name nothing resolves is added, so a disabled row it lands on
+                // is the reason it does not resolve: a value typed there is skipped too.
+                // Short enough for one toast line: a toast truncates and soon goes.
+                if let Some(scope) = disabled_in(editor, name, cx) {
+                    let message = format!("Disabled in {scope}: enable it to send it.");
+                    workspace.show_toast(message, Severity::Warning, None, cx);
+                }
             }
         }
     }
@@ -2584,6 +2595,15 @@ fn open_editor(aim: Aim, cx: &mut App) {
     });
 }
 
+/// The scope `editor` edits, when its row for `name` is disabled there.
+fn disabled_in(editor: &Entity<EnvEditor>, name: &str, cx: &App) -> Option<String> {
+    let editor = editor.read(cx);
+    editor
+        .row_by_key(name)
+        .is_some_and(|row| !row.enabled)
+        .then(|| editor.target.label().to_string())
+}
+
 /// Put the cursor in `name`'s secret value field in the editor just shown. A
 /// name this scope has no secret row for is said out loud — the "Set <name>" button
 /// promised this row (AGENTS.md: errors reach the user) — with a message that names
@@ -2606,12 +2626,7 @@ fn aim_at_secret(
     window.focus(&handle, cx);
     // A disabled row is skipped when the send resolves the name, so the value typed here
     // is not the one a send uses: say where it comes from instead.
-    let editor = editor.read(cx);
-    let disabled_in = editor
-        .row_by_key(name)
-        .is_some_and(|row| !row.enabled)
-        .then(|| editor.target.label().to_string());
-    if let Some(scope) = disabled_in {
+    if let Some(scope) = disabled_in(editor, name, cx) {
         let message = format!(
             "This secret is disabled in {scope}, so a send takes its value from the collection or Globals instead — enable it here, or set it there."
         );
