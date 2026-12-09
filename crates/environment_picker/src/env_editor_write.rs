@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use api_model::{Variable, VariableKind};
 use gpui::{App, Global, Task, WeakEntity};
@@ -114,9 +114,10 @@ pub fn write_variable(
                 // One write per scope at a time: each re-reads the scope and
                 // re-checks its file, so a second write queued behind the first sees
                 // what the first wrote instead of failing on it — or losing it.
-                let _in_flight = lock
-                    .lock()
-                    .map_err(|_| String::from("an earlier write to this scope failed midway"))?;
+                // The lock guards no data, only the order of writes, so a write that
+                // panicked while holding it leaves nothing inconsistent behind: the next
+                // one re-reads the scope from disk anyway.
+                let _in_flight = lock.lock().unwrap_or_else(PoisonError::into_inner);
                 land_write(&workspace_root, &workspace_id, &target, store, &write)
                     .map(|landed| (landed, workspace_id))
             })
@@ -190,11 +191,11 @@ fn refresh_open_editor(
     let Some(editor) = super::tab_for_scope(workspace.read(cx), workspace_id, scope_id, cx) else {
         return;
     };
-    editor.update(cx, |editor, cx| {
-        // `false` means the editor has no plain row under `key`; nothing to refresh.
-        if !editor.apply_stored_local_value(key, value, cx) {
-            // Handled: a renamed or removed row is the editor's own edit.
-        }
+    // `false` means the editor has no plain row under `key` any more: the user renamed
+    // or removed it there, and that unsaved edit is theirs to keep, so nothing is
+    // refreshed.
+    let _has_plain_row: bool = editor.update(cx, |editor, cx| {
+        editor.apply_stored_local_value(key, value, cx)
     });
 }
 
