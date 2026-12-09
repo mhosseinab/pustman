@@ -1,6 +1,6 @@
 //! `{{variable}}` hover behind the request fields (PRD REQ-VAR-03): hovering a
 //! highlighted placeholder opens a popover with the name, the scope kind it resolves
-//! from and its value — a secret is masked (never the value, never its length) with a
+//! from, the file that scope lives in (once the app's wire names it) and its value — a secret is masked (never the value, never its length) with a
 //! reveal toggle whose keychain read runs on a background task (the
 //! `environment_picker` quick-look's reveal shape: masked → checking →
 //! revealed/unset/error).
@@ -190,6 +190,8 @@ struct PopoverModel {
     /// E, G or C for an environment, the globals or a collection.
     badge: Option<&'static str>,
     scope_line: String,
+    /// The file the winning variable lives in, when the wire named one for its scope.
+    source_file: Option<String>,
     value: ValueLine,
     buttons: Vec<(PopoverAction, String)>,
 }
@@ -375,6 +377,9 @@ pub struct VariableHover {
     value_input: Entity<TextInput>,
     /// Where the popover's edits land ([`VariableWrites`]); the default writes nowhere.
     writes: VariableWrites,
+    /// Each editable scope's file, relative to the workspace root: the popover's
+    /// "which file" line (REQ-VAR-03). Empty until the wire installs them.
+    source_files: Vec<(ScopeKind, String)>,
     /// The popover was opened by the caret, not the pointer: moving the caret out of the
     /// placeholder closes it.
     opened_by_caret: bool,
@@ -422,6 +427,7 @@ impl VariableHover {
             last_over_placeholder: Rc::new(Cell::new(None)),
             value_input,
             writes: VariableWrites::default(),
+            source_files: Vec::new(),
             opened_by_caret: false,
             _input_subscription: subscription,
             _subscriptions: subscriptions,
@@ -432,6 +438,13 @@ impl VariableHover {
     /// hover — what it offered was answered by the previous writes.
     pub fn set_variable_writes(&mut self, writes: VariableWrites, cx: &mut Context<Self>) {
         self.writes = writes;
+        self.close(cx);
+    }
+
+    /// Store each editable scope's file (relative to the workspace root) and close any
+    /// open hover — the file line it drew was the previous scopes'.
+    pub fn set_source_files(&mut self, files: Vec<(ScopeKind, String)>, cx: &mut Context<Self>) {
+        self.source_files = files;
         self.close(cx);
     }
 
@@ -452,6 +465,7 @@ impl VariableHover {
         if !model.scope_line.is_empty() {
             texts.push(model.scope_line);
         }
+        texts.extend(model.source_file);
         match model.value {
             ValueLine::Text(text) | ValueLine::NotDefined(text) => texts.push(text),
             ValueLine::Field => texts.push(self.value_input.read(cx).display_text()),
@@ -542,10 +556,17 @@ impl VariableHover {
             }
             _ => ValueLine::Text(display.value.clone()),
         };
+        let source_file = scope_kind.and_then(|kind| {
+            self.source_files
+                .iter()
+                .find(|(scope, _)| *scope == kind)
+                .map(|(_, file)| file.clone())
+        });
         Some(PopoverModel {
             name: display.name,
             badge,
             scope_line,
+            source_file,
             value,
             buttons,
         })
@@ -954,6 +975,24 @@ impl VariableHover {
             .when(!model.scope_line.is_empty(), |surface| {
                 surface.child(scope_row)
             })
+            .when_some(model.source_file.clone(), |surface, file| {
+                // A long path truncates; the tooltip carries it whole.
+                surface.child(
+                    div()
+                        .id(ElementId::NamedChild(
+                            Arc::new(base_id.clone()),
+                            "source-file".into(),
+                        ))
+                        .min_w_0()
+                        .tooltip(Tooltip::text(file.clone()).builder())
+                        .child(
+                            Label::new(file)
+                                .size(LabelSize::XSmall)
+                                .color(Color::Muted)
+                                .truncate(),
+                        ),
+                )
+            })
             .child(value_row)
             .when(!model.buttons.is_empty(), |surface| {
                 surface.child(button_row)
@@ -1163,6 +1202,17 @@ impl RequestEditor {
         hover.update(cx, |hover, cx| hover.set_variable_writes(writes, cx));
     }
 
+    /// The file each editable scope lives in, relative to the workspace root: the
+    /// `{{var}}` popover names the one its variable comes from (REQ-VAR-03).
+    pub fn set_variable_source_files(
+        &mut self,
+        files: Vec<(ScopeKind, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        let hover = self.url_bar.read(cx).hover().clone();
+        hover.update(cx, |hover, cx| hover.set_source_files(files, cx));
+    }
+
     /// Where a hovered secret's value comes from (REQ-VAR-03): the store the reveal
     /// reads and the one door to its keychain key ([`SecretSources`]). The later wiring
     /// step provides the workspace and scope ids the same way. Until this is called
@@ -1270,3 +1320,7 @@ mod popover_tests;
 #[cfg(test)]
 #[path = "variable_hover_corridor_tests.rs"]
 mod corridor_tests;
+
+#[cfg(test)]
+#[path = "variable_hover_source_file_tests.rs"]
+mod source_file_tests;

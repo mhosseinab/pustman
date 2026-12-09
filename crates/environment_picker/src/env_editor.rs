@@ -553,7 +553,7 @@ impl EditTarget {
 
     /// The file the shared values live in, relative to the workspace root, once the item
     /// has been written: what the save's staleness check reads (module docs).
-    fn file_path(&self) -> Option<&Path> {
+    pub fn file_path(&self) -> Option<&Path> {
         self.item.path.as_deref()
     }
 

@@ -433,6 +433,9 @@ struct EditorBinding {
     sources: SecretSources,
     environment: Option<String>,
     writes: VariableWrites,
+    /// Each scope's file, relative to the workspace root: where the popover says a
+    /// variable comes from (REQ-VAR-03).
+    source_files: Vec<(ScopeKind, String)>,
     installation_key: Option<String>,
     /// The key a bound editor with the keychain remembers for its restore (module
     /// docs); `None` leaves what it remembers as it is.
@@ -449,6 +452,7 @@ impl EditorBinding {
             sources: SecretSources::default(),
             environment: None,
             writes: VariableWrites::default(),
+            source_files: Vec::new(),
             installation_key: None,
             restore_binding: None,
             connect: WorkspaceConnect::None,
@@ -513,6 +517,7 @@ impl WiredKind for RequestEditor {
         self.set_environment_name(binding.environment, cx);
         self.bind_installation_key(binding.installation_key, cx);
         self.set_variable_writes(binding.writes, cx);
+        self.set_variable_source_files(binding.source_files, cx);
         self.set_workspace_connect(binding.connect, cx);
     }
 }
@@ -1844,6 +1849,13 @@ fn binding_for(
         sources,
         environment: active_environment_name(open),
         writes: writes_for(open, scope_request, cx),
+        source_files: scope_targets(open, scope_request)
+            .into_iter()
+            .filter_map(|(kind, target)| {
+                let file = target.file_path()?.to_string_lossy().into_owned();
+                Some((kind, file))
+            })
+            .collect(),
         installation_key: open.key.clone(),
         restore_binding: open.key.clone().filter(|_| with_secrets),
         connect: WorkspaceConnect::None,
@@ -1943,18 +1955,9 @@ fn install_inputs(open: &OpenScopes, cx: &mut App) {
     }
 }
 
-/// Where one request's `{{var}}` popover writes: the scopes it resolves from —
-/// the globals, its collection, the active environment — each by name, and the writer
-/// that lands an edit in the matching one through the variables editor's save path
-/// ([`env_editor::write`]). With no key or local store yet nothing is writable.
-fn writes_for(open: &OpenScopes, request_id: ItemId, cx: &App) -> VariableWrites {
-    let (Some(workspace_id), Some(store)) = (
-        open.key.clone(),
-        cx.try_global::<AppStore>()
-            .map(|store| Arc::clone(&store.0)),
-    ) else {
-        return VariableWrites::default();
-    };
+/// The scopes one request resolves from that a user edits — the globals, its
+/// collection, the active environment — each with its editor target.
+fn scope_targets(open: &OpenScopes, request_id: ItemId) -> Vec<(ScopeKind, EditTarget)> {
     let mut targets: Vec<(ScopeKind, EditTarget)> = Vec::new();
     if let Some(globals) = &open.globals {
         targets.push((ScopeKind::Global, globals.clone()));
@@ -1969,6 +1972,22 @@ fn writes_for(open: &OpenScopes, request_id: ItemId, cx: &App) -> VariableWrites
     if let Some((_, environment)) = open.active_environment() {
         targets.push((ScopeKind::Environment, environment.clone()));
     }
+    targets
+}
+
+/// Where one request's `{{var}}` popover writes: the scopes it resolves from —
+/// the globals, its collection, the active environment — each by name, and the writer
+/// that lands an edit in the matching one through the variables editor's save path
+/// ([`env_editor::write`]). With no key or local store yet nothing is writable.
+fn writes_for(open: &OpenScopes, request_id: ItemId, cx: &App) -> VariableWrites {
+    let (Some(workspace_id), Some(store)) = (
+        open.key.clone(),
+        cx.try_global::<AppStore>()
+            .map(|store| Arc::clone(&store.0)),
+    ) else {
+        return VariableWrites::default();
+    };
+    let targets = scope_targets(open, request_id);
     let scope_names = targets
         .iter()
         .map(|(kind, target)| (*kind, target.label().to_string()))
