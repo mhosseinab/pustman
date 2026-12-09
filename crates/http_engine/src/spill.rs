@@ -19,6 +19,10 @@ use crate::response::ResponseBody;
 /// different one.
 pub const DEFAULT_SPILL_LIMIT: usize = 10 * 1024 * 1024;
 
+/// The largest body a [`SpillWriter`] stores, memory and temp file together. A body past
+/// it is refused with a "too large" error rather than filling the disk.
+pub const DEFAULT_MAX_BODY_LEN: u64 = 1024 * 1024 * 1024;
+
 /// The temp file half of [`ResponseBody::Spilled`].
 ///
 /// Cloning shares one [`tempfile::TempPath`], so the file is deleted when the last clone
@@ -66,6 +70,10 @@ pub struct SpillWriter {
     prefix: Vec<u8>,
     sink: Option<SpilledSink>,
     total_len: u64,
+    max_total: u64,
+    /// Set by the first failed push: the body is incomplete from then on, so every
+    /// later push and [`Self::into_body`] fail too instead of storing a body with a hole.
+    failed: bool,
 }
 
 impl SpillWriter {
@@ -76,33 +84,66 @@ impl SpillWriter {
             prefix: Vec::new(),
             sink: None,
             total_len: 0,
+            max_total: DEFAULT_MAX_BODY_LEN,
+            failed: false,
         }
     }
 
+    /// The same writer, refusing a body longer than `max_total` bytes in all.
+    pub fn with_max_total(mut self, max_total: u64) -> Self {
+        self.max_total = max_total;
+        self
+    }
+
     /// Append `chunk` to the body: into the in-memory prefix while it has room, then
-    /// into the temp file.
+    /// into the temp file. A chunk that would take the body past the size cap, or a
+    /// failed write, is an error, and the writer refuses everything after it.
     pub async fn push(&mut self, chunk: &[u8]) -> std::io::Result<()> {
-        self.total_len += chunk.len() as u64;
+        if self.failed {
+            return Err(incomplete_error());
+        }
+        let result = self.push_inner(chunk).await;
+        if result.is_err() {
+            self.failed = true;
+        }
+        result
+    }
+
+    async fn push_inner(&mut self, chunk: &[u8]) -> std::io::Result<()> {
+        let chunk_len = u64::try_from(chunk.len()).unwrap_or(u64::MAX);
+        let new_total = self.total_len.saturating_add(chunk_len);
+        if new_total > self.max_total {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::FileTooLarge,
+                format!(
+                    "The response body is too large: it passed the {} byte limit and was not stored",
+                    self.max_total
+                ),
+            ));
+        }
         let room = self.limit.saturating_sub(self.prefix.len());
         let (head, spilled) = chunk.split_at(room.min(chunk.len()));
-        self.prefix.extend_from_slice(head);
-        if spilled.is_empty() {
-            return Ok(());
-        }
-        match self.sink.as_mut() {
-            Some(sink) => sink.write_all(spilled).await,
-            None => {
-                let mut sink = SpilledSink::open().await?;
-                sink.write_all(spilled).await?;
-                self.sink = Some(sink);
-                Ok(())
+        if !spilled.is_empty() {
+            match self.sink.as_mut() {
+                Some(sink) => sink.write_all(spilled).await?,
+                None => {
+                    let mut sink = SpilledSink::open().await?;
+                    sink.write_all(spilled).await?;
+                    self.sink = Some(sink);
+                }
             }
         }
+        self.prefix.extend_from_slice(head);
+        self.total_len = new_total;
+        Ok(())
     }
 
     /// The body as the response carries it: [`ResponseBody::Bytes`] when the whole body
     /// fits the limit, [`ResponseBody::Spilled`] when a tail went to the temp file.
     pub async fn into_body(self) -> std::io::Result<ResponseBody> {
+        if self.failed {
+            return Err(incomplete_error());
+        }
         let Self {
             prefix,
             sink,
@@ -121,6 +162,12 @@ impl SpillWriter {
             None => Ok(ResponseBody::Bytes(prefix)),
         }
     }
+}
+
+fn incomplete_error() -> std::io::Error {
+    std::io::Error::other(
+        "The response body is incomplete: an earlier part of it could not be stored",
+    )
 }
 
 /// The temp file a spilled tail is written to: the write handle and the [`SpilledFile`]
@@ -159,3 +206,7 @@ impl SpilledSink {
 #[cfg(test)]
 #[path = "spill_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "spill_cap_tests.rs"]
+mod cap_tests;

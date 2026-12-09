@@ -63,7 +63,7 @@ pub use response::{
     Certificate, NetworkInfo, RedirectHop, Response, ResponseBody, ResponseVersion, Timings,
     TlsInfo,
 };
-pub use spill::{DEFAULT_SPILL_LIMIT, SpillWriter, SpilledFile};
+pub use spill::{DEFAULT_MAX_BODY_LEN, DEFAULT_SPILL_LIMIT, SpillWriter, SpilledFile};
 #[cfg(any(test, feature = "test-support"))]
 pub use test_server::{ReceivedRequest, TestServer};
 #[cfg(any(test, feature = "test-support"))]
