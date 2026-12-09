@@ -14,8 +14,9 @@
 //!   case-insensitive disk one would silently overwrite the other.
 //! - Every failure is a toast naming the file.
 //!
-//! `Decision:` an import replaces the request's file list with the imported files; an
-//! identical file already in `protos/` is not a collision and is simply kept.
+//! `Decision:` an import adds the imported files to the request's `.proto` list (a file
+//! already listed stays once); an identical file already in `protos/` is not a collision
+//! and is simply kept.
 //! `Decision:` the platform dialog cannot filter by extension, so a chosen file that is
 //! not a `.proto` refuses the whole import with a toast naming it.
 
@@ -304,11 +305,8 @@ impl GrpcEditor {
 
     /// Load the definitions from the imported files.
     fn use_imported(&mut self, plan: &[PlannedCopy], cx: &mut Context<Self>) {
-        self.draft.descriptor_source = DescriptorSource::ProtoFiles {
-            files: plan.iter().map(|copy| copy.destination.clone()).collect(),
-            import_paths: vec![String::from(PROTOS_DIR)],
-            extra: BTreeMap::new(),
-        };
+        let imported = plan.iter().map(|copy| copy.destination.clone());
+        self.draft.descriptor_source = merged_source(&self.draft.descriptor_source, imported);
         self.source_bar
             .update(cx, |bar, cx| bar.set_selected(PROTO_SOURCE_INDEX, cx));
         let text = source_path_text(&self.draft.descriptor_source);
@@ -316,6 +314,38 @@ impl GrpcEditor {
             .update(cx, |input, cx| input.set_text(&text, cx));
         self.draft_edited(cx);
         self.start_load(None, cx);
+    }
+}
+
+/// `current` with the `imported` files added. A request already on `.proto` files keeps
+/// them and their import paths (none means each file's folder, which covers `protos/`);
+/// any other source becomes the imported files with `protos` as the import path.
+fn merged_source(
+    current: &DescriptorSource,
+    imported: impl IntoIterator<Item = String>,
+) -> DescriptorSource {
+    let (mut files, mut import_paths, extra) = match current {
+        DescriptorSource::ProtoFiles {
+            files,
+            import_paths,
+            extra,
+        } if !files.is_empty() => (files.clone(), import_paths.clone(), extra.clone()),
+        _ => (Vec::new(), Vec::new(), BTreeMap::new()),
+    };
+    if (files.is_empty() || !import_paths.is_empty())
+        && !import_paths.iter().any(|path| path == PROTOS_DIR)
+    {
+        import_paths.push(String::from(PROTOS_DIR));
+    }
+    for file in imported {
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    DescriptorSource::ProtoFiles {
+        files,
+        import_paths,
+        extra,
     }
 }
 
@@ -460,3 +490,7 @@ impl ModalView for ProtoImportConfirm {}
 #[cfg(test)]
 #[path = "proto_import_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "proto_import_merge_tests.rs"]
+mod merge_tests;
