@@ -1252,7 +1252,10 @@ impl GraphQlEditor {
         captured: Option<Arc<SendInput>>,
         cx: &mut Context<Self>,
     ) {
-        self.pending_send = None;
+        // An earlier send still in flight is cancelled at the client too.
+        if self.pending_send.take().is_some() {
+            crate::send::cancel_client_send(SendOwner::from(cx.entity_id()), cx);
+        }
         if cx.try_global::<ConsoleStore>().is_some() {
             record_error_as(graphql::PROTOCOL, Some(sent), error, cx);
             record_warnings_as(graphql::PROTOCOL, Some(sent), warnings, cx);

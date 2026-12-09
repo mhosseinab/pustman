@@ -89,6 +89,16 @@ pub struct RequestClient(pub Entity<HttpClient>);
 
 impl Global for RequestClient {}
 
+/// Cancel `owner`'s send at the app's client, when one is installed.
+pub(crate) fn cancel_client_send(owner: SendOwner, cx: &mut App) {
+    if let Some(client) = cx
+        .try_global::<RequestClient>()
+        .map(|client| client.0.clone())
+    {
+        client.update(cx, |client, cx| client.cancel_as(owner, cx));
+    }
+}
+
 /// Install the client the request editor sends through.
 pub fn set_http_client(client: Entity<HttpClient>, cx: &mut App) {
     cx.set_global(RequestClient(client));
@@ -366,14 +376,8 @@ impl RequestEditor {
     pub fn cancel_send(&mut self, cx: &mut Context<Self>) {
         self.pending_send = None;
         self.show_cancelled_state(cx);
-        if let Some(client) = cx
-            .try_global::<RequestClient>()
-            .map(|client| client.0.clone())
-        {
-            // Only this tab's send: every other tab's keeps running (REQ-HTTP-12).
-            let owner = SendOwner::from(cx.entity_id());
-            client.update(cx, |client, cx| client.cancel_as(owner, cx));
-        }
+        // Only this tab's send: every other tab's keeps running (REQ-HTTP-12).
+        cancel_client_send(SendOwner::from(cx.entity_id()), cx);
         cx.notify();
     }
 
@@ -421,7 +425,11 @@ impl RequestEditor {
         captured_send: Option<Arc<SendInput>>,
         cx: &mut Context<Self>,
     ) {
-        self.pending_send = None;
+        // A pre-send failure can land while an earlier send of this tab is still in
+        // flight: it is cancelled at the client too, or it keeps its connection open.
+        if self.pending_send.take().is_some() {
+            cancel_client_send(SendOwner::from(cx.entity_id()), cx);
+        }
         self.clear_previous_response(cx);
         if cx.try_global::<ConsoleStore>().is_some() {
             record_error(Some(sent), error, cx);
@@ -823,6 +831,10 @@ mod offer_tests;
 #[cfg(test)]
 #[path = "send_tabs_tests.rs"]
 mod tabs_tests;
+
+#[cfg(test)]
+#[path = "send_presend_failure_cancel_tests.rs"]
+mod presend_failure_cancel_tests;
 
 #[cfg(test)]
 #[path = "send_tab_close_tests.rs"]
