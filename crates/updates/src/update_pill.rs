@@ -5,7 +5,7 @@
 //! a release: accent-tinted, "Update available · v…". A click, or Enter/Space on the
 //! focused pill, opens a popover above it with the version, the release date, the notes
 //! (scrollable plain text — release notes are untrusted and never rendered as markup),
-//! [Skip this version] and [Download]. Download opens the release page in the browser;
+//! [Skip this version] and [Download]. Download opens the Pustman download page in the browser;
 //! Pustman never downloads or installs anything. The popover closes on Esc and on a
 //! press outside it, like the other floating menus; it is never a modal.
 
@@ -145,10 +145,10 @@ impl UpdatePill {
         true
     }
 
-    /// Open the offered release's page in the browser.
+    /// Open the download page in the browser while a release is offered.
     pub fn download(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(release) = self.checker.read(cx).available() {
-            cx.open_url(&release.html_url);
+        if self.checker.read(cx).available().is_some() {
+            cx.open_url(crate::DOWNLOAD_PAGE_URL);
         }
         self.set_open(false, window, cx);
     }
@@ -297,7 +297,7 @@ impl UpdatePill {
             )
             .child(
                 Label::new(
-                    "Download opens the release page in your browser. \
+                    "Download opens the Pustman download page in your browser. \
                      Pustman never installs updates itself.",
                 )
                 .size(LabelSize::XSmall)
@@ -448,3 +448,7 @@ mod slot_tests;
 #[cfg(test)]
 #[path = "update_pill_wiring_tests.rs"]
 mod wiring_tests;
+
+#[cfg(test)]
+#[path = "update_pill_download_tests.rs"]
+mod download_tests;
