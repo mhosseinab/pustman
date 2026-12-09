@@ -38,6 +38,8 @@ pub mod session_log;
 mod toolbar_review_tests;
 // Named apart from `session_log::` so the Verify filter counts only its own tests.
 #[cfg(test)]
+mod session_log_full_payload_tests;
+#[cfg(test)]
 mod session_log_keys_tests;
 pub mod session_store;
 pub mod set_secret;

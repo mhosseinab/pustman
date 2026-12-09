@@ -103,6 +103,13 @@ impl Workspace {
         window.focus(&focus_handle, cx);
         let workspace_id = cx.entity_id();
         let title_bar_focus = focus_handle.clone();
+        // The `system` theme follows the desktop live: the window reports each light/dark
+        // switch, and the theme store redraws everything observing it.
+        let appearance = cx.observe_window_appearance(window, |_, window, cx| {
+            if cx.has_global::<theme::ThemeStore>() {
+                theme::ThemeStore::set_system_appearance(cx, window.appearance().into());
+            }
+        });
         Self {
             focus_handle,
             left_dock: cx.new(|cx| Dock::new(DockPosition::Left, cx)),
@@ -112,7 +119,7 @@ impl Workspace {
             title_bar: cx.new(|cx| TitleBar::new(workspace_id, title_bar_focus, cx)),
             toasts: cx.new(Toasts::new),
             modal_layer: ModalLayer::default(),
-            _subscriptions: Vec::new(),
+            _subscriptions: vec![appearance],
             restore: None,
         }
     }

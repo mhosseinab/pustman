@@ -297,6 +297,8 @@ impl SessionLog {
             return;
         }
         self.toolbar.confirming_clear = false;
+        // A cleared log has no position to hold: it follows the next messages again.
+        self.toolbar.paused = false;
         let cleared = self.store.update(cx, |store, cx| {
             let cleared = store.clear();
             cx.notify();
@@ -525,12 +527,13 @@ impl SessionLog {
              label: &'static str,
              icon: IconName,
              tooltip: &'static str,
+             action: &'static dyn gpui::Action,
              apply: fn(&mut SessionLog, &mut Window, &mut Context<SessionLog>)| {
                 let weak = weak.clone();
                 Button::new(child_id(base, name), label)
                     .size(ButtonSize::Compact)
                     .start_icon(Icon::new(icon).size(IconSize::Small))
-                    .tooltip(Tooltip::text(tooltip))
+                    .tooltip(Tooltip::for_action(tooltip, action))
                     .on_click(move |_event, window, cx| {
                         if weak.update(cx, |log, cx| apply(log, window, cx)).is_err() {
                             // Handled: the log went away with its window.
@@ -549,6 +552,7 @@ impl SessionLog {
                 "Resume",
                 IconName::Play,
                 "Follow new messages to the bottom",
+                &Resume,
                 |log, window, cx| log.resume(&Resume, window, cx),
             )
         } else {
@@ -557,6 +561,7 @@ impl SessionLog {
                 "Pause",
                 IconName::Pause,
                 "Stop following new messages; they keep arriving",
+                &Pause,
                 |log, window, cx| log.pause(&Pause, window, cx),
             )
         }
@@ -613,6 +618,7 @@ impl SessionLog {
                 "Copy",
                 IconName::Copy,
                 "Copy the selected message's payload",
+                &CopyPayload,
                 |log, window, cx| log.copy_payload(&CopyPayload, window, cx),
             ))
             .child(button(
@@ -620,6 +626,7 @@ impl SessionLog {
                 "Export",
                 IconName::Download,
                 "Export the session as JSON lines",
+                &Export,
                 |log, window, cx| log.export(&Export, window, cx),
             ))
             .child(
@@ -632,6 +639,7 @@ impl SessionLog {
                             "Clear",
                             IconName::Trash,
                             "Remove every message from the log",
+                            &Clear,
                             |log, window, cx| log.clear(&Clear, window, cx),
                         )
                         .focus_handle(self.toolbar.clear_focus.clone()),
@@ -699,3 +707,7 @@ mod confirm_tests;
 #[cfg(test)]
 #[path = "log_toolbar_export_tests.rs"]
 mod export_tests;
+
+#[cfg(test)]
+#[path = "log_toolbar_clear_pause_tests.rs"]
+mod clear_pause_tests;

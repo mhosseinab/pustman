@@ -158,14 +158,15 @@ impl HarExportDialog {
     }
 
     /// Where the file goes by default: `~/Downloads/pustman-console.har`, or the working
-    /// directory when there is no home folder.
+    /// directory when there is no home folder. A name already taken there gets a number
+    /// (`pustman-console (2).har`), so a second export never overwrites the first.
     pub fn default_path() -> PathBuf {
         let directory = std::env::home_dir()
             .map(|home| home.join("Downloads"))
             .filter(|downloads| downloads.is_dir())
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
-        directory.join(SUGGESTED_FILE_NAME)
+        first_free_path(&directory)
     }
 
     fn on_scope_event(&mut self, bar: Entity<TabBar>, event: &TabBarEvent, cx: &mut Context<Self>) {
@@ -366,6 +367,27 @@ fn http_count(entries: &[ConsoleEntry]) -> usize {
         .count()
 }
 
+/// The first of `pustman-console.har`, `pustman-console (2).har`, … not taken in
+/// `directory`. After many taken names it settles on the plain name; the user still sees
+/// the path in the dialog before anything is written.
+fn first_free_path(directory: &Path) -> PathBuf {
+    let plain = directory.join(SUGGESTED_FILE_NAME);
+    let stem = SUGGESTED_FILE_NAME.trim_end_matches(".har");
+    std::iter::once(plain.clone())
+        .chain((2..=999).map(|number| directory.join(format!("{stem} ({number}).har"))))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(plain)
+}
+
+/// `path` as the dialog shows it: under the home folder it reads `~/…`.
+fn path_label(path: &Path) -> String {
+    match std::env::home_dir().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf))
+    {
+        Some(relative) => format!("~{}{}", std::path::MAIN_SEPARATOR, relative.display()),
+        None => path.display().to_string(),
+    }
+}
+
 /// The success toast: the board's "Exported 6 entries to pustman-console.har", plus the
 /// protocol sessions HAR could not hold.
 fn success_message(count: usize, skipped: usize, path: &Path) -> String {
@@ -471,7 +493,7 @@ impl Render for HarExportDialog {
                                     .rounded_sm()
                                     .child(
                                         div().flex_1().min_w_0().child(
-                                            Label::new(self.path.display().to_string())
+                                            Label::new(path_label(&self.path))
                                                 .content_font()
                                                 .truncate(),
                                         ),
@@ -526,3 +548,7 @@ impl ModalView for HarExportDialog {}
 #[cfg(test)]
 #[path = "har_export_dialog_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "har_export_dialog_path_tests.rs"]
+mod path_tests;

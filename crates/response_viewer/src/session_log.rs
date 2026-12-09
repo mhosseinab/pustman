@@ -62,10 +62,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use api_model::{
-    CloseReason, Message, Payload, ProtocolFields, SessionEvent, SessionMessageKind,
-    WebSocketOpcode,
-};
+use api_model::{CloseReason, Message, Payload, ProtocolFields, SessionEvent, SessionMessageKind};
 use gpui::{
     AnyElement, App, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, KeyDownEvent,
     Pixels, Role, ScrollStrategy, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
@@ -564,7 +561,7 @@ impl SessionLog {
             return;
         };
         let fields = detail_fields(event);
-        let Some(message) = message_of(event) else {
+        let Some(message) = event.message() else {
             self.expanded.insert(
                 seq,
                 Detail {
@@ -665,6 +662,7 @@ impl SessionLog {
         spill.error = None;
         let path = spill.path.clone();
         let prefix = Arc::clone(&spill.prefix);
+        let prefix_for_retry = Arc::clone(&prefix);
         let len = spill.len;
         let kind = spill.kind;
         detail._task = Some(cx.spawn(async move |this, cx| {
@@ -693,6 +691,16 @@ impl SessionLog {
                                 )
                                 .into(),
                             );
+                        }
+                        // This read replaced the prefix's formatting task; when that had
+                        // not finished, format the prefix again rather than leave
+                        // "Formatting…" up for good.
+                        if matches!(detail.body, DetailBody::Formatting) {
+                            let task =
+                                log.format_in_background(seq, kind, prefix_for_retry, false, cx);
+                            if let Some(detail) = log.expanded.get_mut(&seq) {
+                                detail._task = Some(task);
+                            }
                         }
                     }
                 }
@@ -766,7 +774,7 @@ impl SessionLog {
             let Some(event) = store.event(seq) else {
                 continue;
             };
-            match message_of(event) {
+            match event.message() {
                 None => {
                     self.event_times.entry(seq).or_insert(now);
                 }
@@ -838,7 +846,7 @@ impl SessionLog {
             .get(from..)
             .into_iter()
             .flatten()
-            .find_map(|event| message_of(event).map(|message| message.at));
+            .find_map(|event| event.message().map(|message| message.at));
         self.origin_scanned = store.end_seq();
     }
 
@@ -1219,7 +1227,7 @@ impl SessionLog {
                             .truncate(),
                     ),
             )
-            .when(compact && expanded && message_of(event).is_some(), |row| {
+            .when(compact && expanded && event.message().is_some(), |row| {
                 let view = context.view.clone();
                 row.child(
                     IconButton::new(
@@ -1263,9 +1271,12 @@ impl SessionLog {
         let compact = self.toolbar.compact.is_some();
         let event = self.store.read(cx).event(seq);
         let json = compact
-            && event.and_then(message_of).is_some_and(|message| {
-                effective_kind(message, self.json_rows.contains(&seq)) == SessionMessageKind::Json
-            });
+            && event
+                .and_then(SessionEvent::message)
+                .is_some_and(|message| {
+                    effective_kind(message, self.json_rows.contains(&seq))
+                        == SessionMessageKind::Json
+                });
         let bar = compact
             .then(|| event.map(|event| direction_color(event).color(cx)))
             .flatten();
@@ -1528,13 +1539,6 @@ fn direction_color(event: &SessionEvent) -> Color {
     }
 }
 
-fn message_of(event: &SessionEvent) -> Option<&Message> {
-    match event {
-        SessionEvent::Sent(message) | SessionEvent::Received(message) => Some(message),
-        _ => None,
-    }
-}
-
 /// The kind a row shows for `message`: a text frame whose payload is a JSON document
 /// (`is_json`, cached by [`SessionLog::record_event_times`]) reads as JSON (labelled,
 /// pretty-printed and coloured as one).
@@ -1716,17 +1720,6 @@ fn close_text(reason: &CloseReason) -> String {
     }
 }
 
-fn opcode_label(opcode: WebSocketOpcode) -> &'static str {
-    match opcode {
-        WebSocketOpcode::Continuation => "continuation",
-        WebSocketOpcode::Text => "text",
-        WebSocketOpcode::Binary => "binary",
-        WebSocketOpcode::Close => "close",
-        WebSocketOpcode::Ping => "ping",
-        WebSocketOpcode::Pong => "pong",
-    }
-}
-
 /// The labelled fields an expanded row shows above its payload: the protocol's own
 /// fields for a message, the lifecycle details for a system event.
 fn detail_fields(event: &SessionEvent) -> Vec<(SharedString, SharedString)> {
@@ -1758,7 +1751,7 @@ fn detail_fields(event: &SessionEvent) -> Vec<(SharedString, SharedString)> {
                     }
                 }
                 ProtocolFields::WebSocket { opcode } => {
-                    fields.push(("Opcode", opcode_label(*opcode).to_owned()));
+                    fields.push(("Opcode", opcode.as_str().to_owned()));
                 }
             }
         }
