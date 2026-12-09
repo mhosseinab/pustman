@@ -229,16 +229,23 @@ pub(crate) fn scope_display_name(
     }
 }
 
-/// Every `{{name}}` the auth uses in a credential field — Basic's password, Bearer's
-/// token, an API key's value and the credentials [`Auth::extended_credentials`] names
-/// for the other kinds (module docs).
-pub(crate) fn credential_variable_names(auth: &Auth) -> Vec<String> {
-    let texts: Vec<String> = match auth {
+/// The text of every credential field of `auth`: Basic's password, Bearer's token, an
+/// API key's value and the credentials [`Auth::extended_credentials`] names for the
+/// other kinds.
+pub(crate) fn credential_texts(auth: &Auth) -> Vec<String> {
+    match auth {
         Auth::Basic { password, .. } => password.iter().cloned().collect(),
         Auth::Bearer { token, .. } => token.iter().cloned().collect(),
         Auth::ApiKey { value, .. } => value.iter().cloned().collect(),
         other => other.extended_credentials().unwrap_or_default(),
-    };
+    }
+}
+
+/// Every `{{name}}` the auth uses in a credential field — Basic's password, Bearer's
+/// token, an API key's value and the credentials [`Auth::extended_credentials`] names
+/// for the other kinds (module docs).
+pub(crate) fn credential_variable_names(auth: &Auth) -> Vec<String> {
+    let texts = credential_texts(auth);
     let empty = ScopeStack::new();
     texts
         .iter()

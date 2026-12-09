@@ -74,6 +74,7 @@ use workspace_store::{Item, ItemBody, WorkspaceSnapshot};
 
 use crate::RequestEditor;
 use crate::graphql_editor::GraphQlEditor;
+use crate::literal_secret_confirm;
 
 /// Where one request lives on disk: the workspace root and the [`Item`] placement the
 /// workspace store read or wrote it at (REQ-WSP-01/03).
@@ -524,7 +525,28 @@ pub(crate) trait SavesToFile: Sized + 'static {
 
 /// `workspace::Save` on `editor`'s tab (the module docs): one save at a time, the window's
 /// folder read now, the save started.
+///
+/// A draft whose auth holds a typed-in secret asks first
+/// ([`crate::literal_secret_confirm`]); Cancel writes nothing and keeps the draft.
 pub(crate) fn save_tab<T: SavesToFile>(editor: &mut T, window: &mut Window, cx: &mut Context<T>) {
+    if literal_secret_confirm::has_typed_in_secret(&editor.draft_request()) {
+        let tab = cx.weak_entity();
+        let save: literal_secret_confirm::SaveAnyway = Box::new(move |window, cx| {
+            if tab
+                .update(cx, |editor, cx| save_confirmed(editor, window, cx))
+                .is_err()
+            {
+                // The tab closed while the dialog was up; there is nothing to save.
+            }
+        });
+        literal_secret_confirm::ask(editor.draft_name(), save, window, cx);
+        return;
+    }
+    save_confirmed(editor, window, cx);
+}
+
+/// [`save_tab`] once nothing is left to ask.
+fn save_confirmed<T: SavesToFile>(editor: &mut T, window: &mut Window, cx: &mut Context<T>) {
     if mark_save_again(cx.entity_id(), cx) {
         return;
     }
@@ -922,3 +944,7 @@ pub(super) fn show_toast(
 #[cfg(test)]
 #[path = "save_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "save_literal_secret_tests.rs"]
+mod literal_secret_tests;

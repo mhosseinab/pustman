@@ -22,6 +22,7 @@ pub mod graphql_editor;
 pub mod graphql_format;
 mod headers;
 mod key_value_table;
+pub mod literal_secret_confirm;
 mod method;
 pub mod network_secrets;
 mod new_request;

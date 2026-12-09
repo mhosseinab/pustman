@@ -1163,7 +1163,7 @@ fn unsupported_auth_name(auth: &Auth) -> Option<&str> {
 /// Whether `text` is a credential typed by hand rather than referenced: it carries
 /// literal characters outside its `{{variable}}` placeholders (REQ-VAR-SHARE-03).
 /// The placeholders come from the `variables` scanner — never a second brace parser.
-fn has_literal_secret(text: &str) -> bool {
+pub(crate) fn has_literal_secret(text: &str) -> bool {
     let scopes = ScopeStack::new();
     let mut cursor = 0;
     for span in spans(text, &scopes) {
