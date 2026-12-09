@@ -19,6 +19,8 @@ use super::{CONTROL_HEIGHT_PX, GRPC_METHOD_PICKER_SELECTOR, GrpcEditor};
 
 const PICKER_ROW_HEIGHT_PX: f32 = 44.;
 const PICKER_VISIBLE_ROWS: f32 = 8.;
+/// How far PageUp and PageDown move the highlight: a screenful, keeping one row of context.
+const PICKER_PAGE_ROWS: isize = 7;
 const PICKER_WIDTH_PX: f32 = 460.;
 
 const NO_METHODS: &str = "No methods — load a schema via Server reflection or .proto files.";
@@ -220,7 +222,8 @@ impl GrpcEditor {
         }
     }
 
-    /// Move the highlight by `delta` method rows, skipping service headings.
+    /// Move the highlight by `delta` method rows, skipping service headings; the first or
+    /// last method stops it.
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
         let Some(picker) = &mut self.picker else {
             return;
@@ -260,12 +263,18 @@ impl GrpcEditor {
         cx: &mut Context<Self>,
     ) {
         let modifiers = &event.keystroke.modifiers;
-        if modifiers.control || modifiers.platform || modifiers.alt {
+        if modifiers.platform || modifiers.alt || modifiers.shift {
             return;
         }
-        match event.keystroke.key.as_str() {
-            "up" => self.move_selection(-1, cx),
-            "down" => self.move_selection(1, cx),
+        // Home and End without Ctrl move the search field's cursor, which binds them
+        // first; Ctrl+Home and Ctrl+End (and Home/End off the field) jump the highlight.
+        match (modifiers.control, event.keystroke.key.as_str()) {
+            (false, "up") => self.move_selection(-1, cx),
+            (false, "down") => self.move_selection(1, cx),
+            (false, "pageup") => self.move_selection(-PICKER_PAGE_ROWS, cx),
+            (false, "pagedown") => self.move_selection(PICKER_PAGE_ROWS, cx),
+            (_, "home") => self.move_selection(isize::MIN, cx),
+            (_, "end") => self.move_selection(isize::MAX, cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -433,6 +442,9 @@ impl GrpcEditor {
                         signature(method)
                     )))
                     .aria_selected(chosen)
+                    // The search field keeps focus: the highlight is announced as the
+                    // focused option, as the arrows move it.
+                    .when(highlighted, |row| row.aria_active_descendant())
                     .h(px_to_rems(PICKER_ROW_HEIGHT_PX))
                     .w_full()
                     .px(DynamicSpacing::Base08.rems(cx))
@@ -497,3 +509,7 @@ impl GrpcEditor {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "grpc_method_picker_keys_tests.rs"]
+mod keys_tests;
