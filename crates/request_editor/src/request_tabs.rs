@@ -128,3 +128,7 @@ impl RequestEditor {
 #[cfg(test)]
 #[path = "request_tabs_badge_tests.rs"]
 mod badge_tests;
+
+#[cfg(test)]
+#[path = "request_tabs_narrow_tests.rs"]
+mod narrow_tests;

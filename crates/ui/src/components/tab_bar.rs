@@ -282,9 +282,14 @@ impl Render for TabBar {
                     .bg(colors.tab_bar_background)
                     .overflow_x_scroll()
                     .track_scroll(&self.scroll_handle),
+                // A section strip beside other controls (the request editor's tabs and
+                // its Cookies link) scrolls rather than painting under them.
                 TabStyle::Section => this
                     .h(px_to_rems(SECTION_TAB_BAR_HEIGHT_PX))
-                    .items_stretch(),
+                    .min_w_0()
+                    .items_stretch()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.scroll_handle),
                 TabStyle::Segmented => this
                     .debug_selector(|| SEGMENTED_TRACK_SELECTOR.to_owned())
                     .flex_none()
