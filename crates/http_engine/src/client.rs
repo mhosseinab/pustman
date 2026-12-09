@@ -688,6 +688,10 @@ impl HttpClient {
                             oauth2,
                         } = prepared;
                         resolved.settings.network = network;
+                        // From here a cancellation's row masks what this send substituted.
+                        if let Some(draft) = &recorded {
+                            draft.note_secrets_used(&request, &secrets_used);
+                        }
                         if let Err(error) =
                             check_body_files_confirmed(&resolved.body, &confirmed_files)
                         {
@@ -729,6 +733,10 @@ impl HttpClient {
                                     draft.record_error(&request, &error, &secrets_used);
                                 }
                                 return Err(error);
+                            }
+                            // The token joined the secrets; a cancellation masks it too.
+                            if let Some(draft) = &recorded {
+                                draft.note_secrets_used(&request, &secrets_used);
                             }
                         }
                         // The history row is written before the outcome reaches the
