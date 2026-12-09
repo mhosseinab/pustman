@@ -37,6 +37,8 @@ serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true
 storage.workspace = true
+# Save body and the message log's Export write through a temp file renamed into place.
+tempfile.workspace = true
 text_input.workspace = true
 theme.workspace = true
 # `parsing` is declared here, not borrowed from feature unification: `cookie_form`
@@ -64,7 +66,6 @@ secrets = { workspace = true, features = ["test-support"] }
 # whose pushes are tokio futures (its temp file is `tokio::fs`); the test drives them on
 # a tokio runtime of its own.
 tokio.workspace = true
-tempfile.workspace = true
 # fix-input-box: the shared one-box field check.
 text_input = { workspace = true, features = ["test-support"] }
 ui = { workspace = true, features = ["test-support"] }

@@ -14,10 +14,9 @@
 //! bodies — while [`ResponseView::copy_body`] copies the text the Raw pane shows,
 //! decoding non-text bytes lossily, because a clipboard only carries text.
 //!
-//! `Decision:` [`write_body`] is a plain write, not the atomic temp-file write
-//! `workspace_store` does for its own items: that helper is private there and this file
-//! is one the user just chose. Promote it to a shared atomic writer if saves ever need
-//! crash-safe replaces.
+//! A save goes through [`write_atomic`]: a temp file in the target's folder, fsynced and
+//! renamed into place, so a failed or interrupted write never leaves the user's file
+//! truncated. The message log's Export writes through it too.
 //!
 //! `Decision:` the save dialog opens at the process's working directory and suggests
 //! `SUGGESTED_NAME` — this layer has no request name to derive one from.
@@ -27,6 +26,7 @@
 //! two are one again. Both call sites run it on a background task (AGENTS.md ›
 //! Async).
 
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
@@ -137,7 +137,33 @@ impl ResponseView {
 /// task and the error reporting live in [`ResponseView::save_body`], and this is the one
 /// part of the save a test can pin down (REQ-RESP-07).
 pub fn write_body(path: &Path, body: &[u8]) -> anyhow::Result<()> {
-    std::fs::write(path, body).with_context(|| format!("could not write {}", path.display()))
+    write_atomic(path, |writer| writer.write_all(body))
+}
+
+/// Write `path` through a temp file in its own folder: `write` fills it, then it is
+/// flushed, fsynced and renamed into place. A write that fails, or a process that dies
+/// mid-write, leaves the old file whole and the temp file is removed. Blocking IO: run it
+/// on a background task.
+pub(crate) fn write_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut dyn Write) -> std::io::Result<()>,
+) -> anyhow::Result<()> {
+    let directory = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let fail = || format!("could not write {}", path.display());
+    let mut temp = tempfile::NamedTempFile::new_in(directory).with_context(fail)?;
+    {
+        let mut writer = BufWriter::new(temp.as_file_mut());
+        write(&mut writer).with_context(fail)?;
+        writer.flush().with_context(fail)?;
+    }
+    temp.as_file().sync_all().with_context(fail)?;
+    temp.persist(path)
+        .map_err(|error| error.error)
+        .with_context(fail)?;
+    Ok(())
 }
 
 /// Show `message` as a toast over the workspace shell hosting `window_handle`
