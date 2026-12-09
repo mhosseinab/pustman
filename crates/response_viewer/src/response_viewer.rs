@@ -65,7 +65,7 @@ use gpui::{
     Subscription, Window,
 };
 use grpc_client::unary::GrpcResponse;
-use http_engine::{Response, ResponseBody, TransportError};
+use http_engine::{Response, ResponseBody, SendInput, TransportError};
 use ui::prelude::*;
 
 use crate::error_panel::ErrorPanel;
@@ -336,6 +336,19 @@ impl ResponseView {
         self.error = Some(error);
         self.failed_send = crate::set_secret::capture_failed_send(cx);
         cx.notify();
+    }
+
+    /// [`Self::set_error`] for a send's own failure: the panel is bound to `send` — the
+    /// inputs this very send ran with, or [`None`] when it never got that far — and
+    /// never to whatever another send left installed app-wide.
+    pub fn set_send_error(
+        &mut self,
+        error: TransportError,
+        send: Option<Arc<SendInput>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_error(error, cx);
+        self.failed_send = send.map(FailedSend::new);
     }
 
     /// Start the region over for the next outcome: what the previous response

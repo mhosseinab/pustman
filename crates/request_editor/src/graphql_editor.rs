@@ -1251,8 +1251,8 @@ impl GraphQlEditor {
 
     /// A send that failed before or at the transport: its Console Error entry and the
     /// warnings it carried, then the failure inline and in the viewer's error panel. On
-    /// an unresolved secret THIS send's inputs are installed for the set-secret panel
-    /// first, so its re-check can never capture another tab's request.
+    /// an unresolved secret THIS send's inputs go to the set-secret panel with the
+    /// error, so its re-check can never capture another tab's request.
     fn fail_send(
         &mut self,
         sent: &HttpRequest,
@@ -1285,13 +1285,11 @@ impl GraphQlEditor {
         });
         self.response_view.update(cx, |view, cx| view.clear(cx));
         if let PipelineError::Transport(error) = error {
-            if matches!(error, TransportError::UnresolvedSecret { .. })
-                && let Some(send) = captured
-            {
-                response_viewer::set_secret::install_inputs(cx, send);
-            }
-            self.response_view
-                .update(cx, |view, cx| view.set_error(error.clone(), cx));
+            let failed_send =
+                captured.filter(|_| matches!(error, TransportError::UnresolvedSecret { .. }));
+            self.response_view.update(cx, |view, cx| {
+                view.set_send_error(error.clone(), failed_send, cx)
+            });
         }
         cx.notify();
     }

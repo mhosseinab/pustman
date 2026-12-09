@@ -13,8 +13,10 @@
 //! `Decision:` Resend's readiness is the *send's* answer, never a guess at scopes
 //! — the re-check runs [`http_engine::prepare`] — the very resolution the send runs,
 //! whose scope rules live in `variables` — over the failed send's own [`SendInput`],
-//! carried by [`SetSecretInputs`] (the `cookie_dialog::CookieDialogInputs` shape for "the
-//! top crate owns the inputs"), off the foreground. Resend is offered only when
+//! handed to the panel with the failure (`ResponseView::set_send_error`, the editors'
+//! path) or, for callers that install one, carried by [`SetSecretInputs`] (the
+//! `cookie_dialog::CookieDialogInputs` shape for "the top crate owns the inputs"), off
+//! the foreground. The flow lets go of a send once the tab holding its panel closes. Resend is offered only when
 //! `prepare` reports no `UnresolvedSecret` at all — the panel's names are exactly the
 //! names the failed send could not resolve, so "none are missing now" is "every
 //! originally missing name now resolves". With no inputs installed the re-check says why
@@ -280,15 +282,24 @@ impl fmt::Debug for FailedSend {
     }
 }
 
+impl FailedSend {
+    /// The failed send whose inputs the caller hands over directly — the editors' path,
+    /// which never goes through the app-wide [`SetSecretInputs`], so a failure can only
+    /// ever be bound to the send that produced it.
+    pub fn new(send: Arc<SendInput>) -> Self {
+        Self {
+            id: Self::next_id(),
+            send,
+        }
+    }
+}
+
 /// Capture the send that just failed — the one the wire's inputs name at panel-build
 /// time (module docs). [`None`] when no send is installed: such a panel answers only
 /// "the send's resolution is not connected" (item 3).
 pub fn capture_failed_send(cx: &App) -> Option<FailedSend> {
     let inputs = cx.try_global::<SetSecretInputs>()?;
-    Some(FailedSend {
-        id: FailedSend::next_id(),
-        send: Arc::clone(&inputs.send),
-    })
+    Some(FailedSend::new(Arc::clone(&inputs.send)))
 }
 
 /// This panel's answer (module docs) — [`None`] until its own flow has one.
@@ -515,6 +526,19 @@ impl SetSecretFlow {
     /// (module docs). Which tab is in front is all the pane says to a crate that may not
     /// name the editor.
     fn on_pane_changed(&mut self, pane: Entity<Pane>, cx: &mut Context<Self>) {
+        // The tab holding the panel closed: its question and the send it carries go
+        // with it, rather than staying in this app-wide flow until the next click.
+        if let Some(origin) = self.origin
+            && !pane.read(cx).items().any(|item| item.entity_id() == origin)
+        {
+            if let Some((question, _)) = self.active.take() {
+                self.answers.remove(&question);
+            }
+            self.origin = None;
+            self.editor_open = false;
+            self.recheck = None;
+            return;
+        }
         let open = active_item(&pane, cx) != self.origin;
         if open {
             self.editor_open = true;

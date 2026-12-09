@@ -465,10 +465,10 @@ impl RequestEditor {
     /// A TLS failure keeps its offer form in `tls_offer_error`, so "Disable
     /// verification for this request" renders for it — and, because the shown error
     /// must be that very failure, never for another error that replaces `inline_error`
-    /// outside a send. On an `UnresolvedSecret` the send's own inputs are installed for
-    /// the panel first, in this same update: the panel's capture reads what
-    /// is installed when [`response_viewer::ResponseView::set_error`] runs, and it must
-    /// capture THIS send — never a later one that happens to be installed by then.
+    /// outside a send. On an `UnresolvedSecret` the send's own inputs go to the panel
+    /// with the error ([`response_viewer::ResponseView::set_send_error`]): it must check
+    /// THIS send — never one another tab left behind, and none at all when the failure
+    /// came before the send was built.
     fn show_transport_error(
         &mut self,
         error: &TransportError,
@@ -481,13 +481,11 @@ impl RequestEditor {
             matches!(error, TransportError::Tls { .. }) && !error.is_client_certificate_rejection();
         self.tls_offer_error = offers_insecure_retry.then(|| inline.clone());
         self.inline_error = Some(inline);
-        if matches!(error, TransportError::UnresolvedSecret { .. })
-            && let Some(send) = captured_send
-        {
-            response_viewer::set_secret::install_inputs(cx, send);
-        }
-        self.response_view
-            .update(cx, |view, cx| view.set_error(error.clone(), cx));
+        let failed_send =
+            captured_send.filter(|_| matches!(error, TransportError::UnresolvedSecret { .. }));
+        self.response_view.update(cx, |view, cx| {
+            view.set_send_error(error.clone(), failed_send, cx)
+        });
         cx.notify();
     }
 
