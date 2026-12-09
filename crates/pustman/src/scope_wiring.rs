@@ -246,7 +246,7 @@ impl RequestTarget {
             kind: RequestKind::Http,
             url: request.url.clone(),
             socketio_route: None,
-            settings: request.settings.clone(),
+            settings: canonical_settings(request.settings.as_ref()),
         }
     }
 
@@ -255,7 +255,7 @@ impl RequestTarget {
             kind: RequestKind::GraphQl,
             url: request.url.clone(),
             socketio_route: None,
-            settings: request.settings.clone(),
+            settings: canonical_settings(request.settings.as_ref()),
         }
     }
 
@@ -264,7 +264,7 @@ impl RequestTarget {
             kind: RequestKind::WebSocket,
             url: request.url.clone(),
             socketio_route: None,
-            settings: request.settings.clone(),
+            settings: canonical_settings(request.settings.as_ref()),
         }
     }
 
@@ -288,6 +288,14 @@ impl RequestTarget {
             settings: None,
         }
     }
+}
+
+/// `settings` as a binding compares it: a block that overrides nothing — a file's
+/// `"settings": {}` — is the same request as one with no block, so it binds the same.
+fn canonical_settings(settings: Option<&RequestSettings>) -> Option<RequestSettings> {
+    settings
+        .filter(|settings| **settings != RequestSettings::default())
+        .cloned()
 }
 
 /// What binding reads of an editor's draft, taken without cloning its body.
@@ -2097,6 +2105,10 @@ fn scopes_for(
     };
     (scopes, sources)
 }
+
+#[cfg(test)]
+#[path = "scope_wiring_settings_tests.rs"]
+mod settings_tests;
 
 #[cfg(test)]
 #[path = "scope_wiring_target_tests.rs"]
