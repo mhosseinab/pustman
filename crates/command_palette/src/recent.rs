@@ -10,8 +10,8 @@
 //! (AGENTS.md › errors reach the user) instead of silently listing nothing.
 //!
 //! `Decision:` a recent folder that no longer exists is left out of the list rather than
-//! offered and then refused (the store neither canonicalizes its paths
-//! nor prunes rows whose folder is gone). Whether a folder still exists is a stat per
+//! offered and then refused (the store keeps rows whose folder is gone until a
+//! launch reopen reaches them). Whether a folder still exists is a stat per
 //! row, answered on the same background read — never on the foreground thread. A folder
 //! deleted between the listing and Enter is still reported by
 //! [`WorkspaceOpen::open_folder`]'s own failure toast.

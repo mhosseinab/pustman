@@ -763,3 +763,7 @@ mod event_stream_raw_tests;
 #[cfg(test)]
 #[path = "event_stream_reconnect_tests.rs"]
 mod event_stream_reconnect_tests;
+
+#[cfg(test)]
+#[path = "event_stream_raw_boundary_tests.rs"]
+mod event_stream_raw_boundary_tests;
