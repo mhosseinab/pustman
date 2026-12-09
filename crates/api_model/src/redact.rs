@@ -323,6 +323,12 @@ pub fn redact_headers(
 /// userinfo is masked whole because it is the credential itself. Scheme-relative
 /// (`//user:pass@host/…`) and schemeless (`user:pass@host/…`) URLs are parsed for userinfo
 /// too.
+///
+/// `Decision:` an email address in a URL — a query value such as `?email=bob@example.com`,
+/// or a username-only userinfo that is an address — has its local part masked like any
+/// username-only userinfo. That over-mask is accepted and must not be narrowed: telling an
+/// address from a token-as-username (`ghp_…@github.com`) means guessing, and a wrong guess
+/// leaks a credential, while the over-mask costs only a readable address.
 pub fn redact_url(url: &str, secrets: &SecretValues) -> String {
     // Masking can cut a percent escape or join text across a mask, so one pass is not
     // guaranteed to settle; repeat until it does. The loop ends because masking only ever
@@ -521,9 +527,14 @@ const QUERY: &AsciiSet = &CONTROLS
 /// of its own. Forms equal to `value` collapse in the set. Every form is at least as long as
 /// `value` and adds no mask character, so a maskable value never yields an unmaskable form.
 ///
-/// `Decision:` JSON's `\uXXXX` spelling of non-ASCII or of `"` (an `ensure_ascii`
-/// encoder) is not derived: it is one of many equivalent spellings per character and
-/// enumerating them is unbounded. The common serializers' forms are covered.
+/// JSON forms: the escaped string as serializers write it, with `\/` for `/`, escaped a
+/// second time (a JSON document carried as a string inside another), and — for a value with
+/// non-ASCII — the `ensure_ascii` spelling that writes each such character as `\uXXXX`
+/// (Python's default in lowercase hex, other encoders in uppercase).
+///
+/// `Decision:` a `\uXXXX` spelling of an ASCII character (`\u0022` for `"`) is not
+/// derived: any character may be spelled that way, and enumerating every mix is
+/// unbounded. The forms common serializers write are covered.
 fn encoded_forms(value: &str) -> Vec<String> {
     let mut forms = vec![
         url::form_urlencoded::byte_serialize(value.as_bytes()).collect::<String>(),
@@ -541,17 +552,50 @@ fn encoded_forms(value: &str) -> Vec<String> {
         .filter(|lowered| !forms.contains(lowered))
         .collect();
     forms.extend(lowercase);
-    // `to_string` of a `&str` cannot fail; a failure would only mean no JSON form to add.
-    if let Ok(quoted) = serde_json::to_string(value)
-        && let Some(escaped) = quoted
-            .strip_prefix('"')
-            .and_then(|rest| rest.strip_suffix('"'))
-    {
+    if let Some(escaped) = json_escaped(value) {
         // JSON allows `\/` for `/` and PHP's `json_encode` writes it by default.
         forms.push(escaped.replace('/', "\\/"));
-        forms.push(escaped.to_owned());
+        if let Some(twice) = json_escaped(&escaped) {
+            forms.push(twice);
+        }
+        if !escaped.is_ascii() {
+            forms.push(ascii_json_escaped(&escaped, false));
+            forms.push(ascii_json_escaped(&escaped, true));
+        }
+        forms.push(escaped);
     }
     forms
+}
+
+/// `value` as the inside of a JSON string literal. `to_string` of a `&str` cannot fail; a
+/// failure would only mean no JSON form to add.
+fn json_escaped(value: &str) -> Option<String> {
+    let quoted = serde_json::to_string(value).ok()?;
+    quoted
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .map(str::to_owned)
+}
+
+/// `escaped` (already JSON-escaped) with every non-ASCII character written as `\uXXXX`
+/// UTF-16 code units, as an `ensure_ascii` encoder writes it.
+fn ascii_json_escaped(escaped: &str, uppercase_hex: bool) -> String {
+    let mut ascii = String::with_capacity(escaped.len() * 2);
+    for character in escaped.chars() {
+        if character.is_ascii() {
+            ascii.push(character);
+            continue;
+        }
+        let mut units = [0_u16; 2];
+        for unit in character.encode_utf16(&mut units) {
+            if uppercase_hex {
+                ascii.push_str(&format!("\\u{unit:04X}"));
+            } else {
+                ascii.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    ascii
 }
 
 /// `form` with the two hex digits after every `%` lowercased; nothing else changes.
@@ -915,3 +959,11 @@ mod derived_forms_tests;
 #[cfg(test)]
 #[path = "redact_lowercase_hex_tests.rs"]
 mod lowercase_hex_tests;
+
+#[cfg(test)]
+#[path = "redact_json_forms_tests.rs"]
+mod json_forms_tests;
+
+#[cfg(test)]
+#[path = "redact_email_over_mask_tests.rs"]
+mod email_over_mask_tests;
