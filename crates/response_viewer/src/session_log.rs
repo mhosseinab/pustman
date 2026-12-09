@@ -106,6 +106,8 @@ const KIND_CHIP_HEIGHT_PX: f32 = 18.;
 /// The compact log's size column (Figma: 40 px, right-aligned) and direction bar.
 const COMPACT_SIZE_COLUMN_PX: f32 = 40.;
 const ACCENT_BAR_PX: f32 = 3.;
+/// How far the compact log's expanded payload is indented: under the preview column.
+const COMPACT_PAYLOAD_INDENT_PX: f32 = 60.;
 const SIZE_COLUMN_PX: f32 = 72.;
 const FIELD_LABEL_PX: f32 = 120.;
 /// The most characters a one-line preview takes from a payload.
@@ -1212,6 +1214,8 @@ impl SessionLog {
                     .child(
                         Label::new(summary.preview)
                             .size(LabelSize::Small)
+                            // A label sets its own font: the column's alone doesn't reach it.
+                            .when(compact, Label::content_font)
                             .truncate(),
                     ),
             )
@@ -1272,7 +1276,13 @@ impl SessionLog {
             .min_w_0()
             .items_center()
             .gap(DynamicSpacing::Base04.rems(cx))
-            .pl(DynamicSpacing::Base32.rems(cx))
+            .map(|row| {
+                if compact {
+                    row.pl(px_to_rems(COMPACT_PAYLOAD_INDENT_PX))
+                } else {
+                    row.pl(DynamicSpacing::Base32.rems(cx))
+                }
+            })
             .pr(DynamicSpacing::Base04.rems(cx))
             .bg(cx.theme().colors().element_background)
             .when_some(bar, |row, bar| {
