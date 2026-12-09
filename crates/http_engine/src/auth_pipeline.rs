@@ -260,6 +260,9 @@ pub fn apply_oauth1(
         Err(OAuth1Error::BodyNotHashable) => AppliedAuth::Unsupported {
             kind: "OAuth 1.0 body hash with a file or form-data body".to_string(),
         },
+        Err(OAuth1Error::ExistingOAuthParams) => AppliedAuth::Unsupported {
+            kind: "OAuth 1.0 with oauth_* parameters already in the URL or body".to_string(),
+        },
     }
 }
 
