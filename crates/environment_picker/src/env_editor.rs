@@ -84,8 +84,9 @@
 //! anywhere — then the keychain's sets (each keeping the value it replaces), the local
 //! values, a second staleness check, the file — the commit point (above) — and only after
 //! the file has landed the keychain's removals. A failure before the commit point
-//! restores the values the sets overwrote before it reports: what is left is at worst an orphaned entry, or — when a
-//! restore itself fails — a message naming the keys that may now hold the new value.
+//! restores the values the sets overwrote before it reports: what is left is at worst an
+//! orphaned entry, or — when a restore itself fails — a message naming the keys that may
+//! now hold the new value.
 //!
 //! `Decision:` the editor reads the scope as it is *now* when it opens — the item
 //! through [`workspace_store`] and the local values through `storage`, both off the
@@ -98,7 +99,8 @@
 //! file, a deleted one, an unreadable workspace — the captured rows are never what gets
 //! written: the editor opens on them with an inline explanation and saving disabled, so
 //! a conflict is not overwritten and a deleted file is not resurrected. An item that has
-//! never been written has no file to protect and saves normally. After a save lands, the
+//! never been written has no file to protect and saves normally — unless its re-read
+//! failed, which blocks saving like any other. After a save lands, the
 //! installed inputs are refreshed to what was written — path included — so they cannot
 //! go stale behind an editor that saves and closes.
 //!
@@ -237,6 +239,10 @@ mod design_tests;
 #[cfg(test)]
 #[path = "env_editor_save_race_tests.rs"]
 mod save_race_tests;
+
+#[cfg(test)]
+#[path = "env_editor_open_notice_tests.rs"]
+mod open_notice_tests;
 
 #[cfg(test)]
 #[path = "env_editor_test_lookup.rs"]
@@ -1959,22 +1965,20 @@ fn read_scope(
             secrets: Vec::new(),
         },
         Err(reason) => {
-            // The captured rows are shown as a reference only (module docs): for an item
-            // that has (or had) a file there is nothing safe to write over it, and for a
-            // never-written one the reason is worth showing even though saving is fine.
-            let save_blocked = captured.file_path().is_some();
-            let notice = if save_blocked {
-                SharedString::from(format!(
-                    "{reason} Saving is disabled so nothing is overwritten or brought back."
-                ))
-            } else {
-                reason
-            };
+            // The captured rows are shown as a reference only (module docs): there is
+            // nothing safe to write over. A never-written item reaches here only when the
+            // re-read itself failed — the workspace could not be read, or a file for it
+            // appeared and vanished again — so it is blocked too: its save would run with
+            // no staleness check at all.
+            let save_blocked = true;
+            let notice = SharedString::from(format!(
+                "{reason} Saving is disabled so nothing is overwritten or brought back."
+            ));
             OpenedScope {
                 target: captured.clone(),
                 local_values,
                 fingerprint: None,
-                notice: Some(notice),
+                notice: Some(join_notices(Some(notice), locals_notice)),
                 save_blocked,
                 secrets: Vec::new(),
             }
@@ -1990,12 +1994,18 @@ fn read_scope(
     );
     opened.secrets = secrets;
     opened.notice = match (opened.notice.take(), secret_notice) {
-        (Some(notice), Some(secret_notice)) => {
-            Some(SharedString::from(format!("{notice} {secret_notice}")))
-        }
-        (notice, secret_notice) => notice.or(secret_notice),
+        (None, None) => None,
+        (notice, secret_notice) => Some(join_notices(notice, secret_notice)),
     };
     opened
+}
+
+/// Two open-time messages as one inline notice, so neither hides the other.
+fn join_notices(first: Option<SharedString>, second: Option<SharedString>) -> SharedString {
+    match (first, second) {
+        (Some(first), Some(second)) => SharedString::from(format!("{first} {second}")),
+        (first, second) => first.or(second).unwrap_or_default(),
+    }
 }
 
 /// The secret rows' keychain state as the open-time read found it (module docs), and why
