@@ -28,8 +28,9 @@ pub(crate) fn placeholders(text: &str) -> Vec<Placeholder<'_>> {
         let close = name_start + close_offset;
         let name = &text[name_start..close];
         if name.is_empty() || name.contains(['{', '}']) {
-            // Resuming after the opening braces keeps the rest of the text in play.
-            cursor = name_start;
+            // Resuming one byte past the opening brace keeps the rest of the text in
+            // play, the `{{x}}` inside `{{{x}}}` included.
+            cursor = open + 1;
             continue;
         }
         found.push(Placeholder {
@@ -72,3 +73,7 @@ pub fn is_unmaskable_reference(text: &str) -> bool {
 #[cfg(test)]
 #[path = "template_single_reference_tests.rs"]
 mod single_reference_tests;
+
+#[cfg(test)]
+#[path = "template_brace_tests.rs"]
+mod brace_tests;
