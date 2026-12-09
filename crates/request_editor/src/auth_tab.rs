@@ -243,15 +243,36 @@ impl AuthTab {
     /// The tab for `request`: every type's state seeded from its auth, so the tab
     /// round-trips what the request already carries until the user edits it.
     pub fn new(request: &HttpRequest, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let basic_username_input =
-            make_input("Username", AuthField::BasicUsername.is_secret(), window, cx);
-        let basic_password_input =
-            make_input("Password", AuthField::BasicPassword.is_secret(), window, cx);
-        let bearer_token_input =
-            make_input("Token", AuthField::BearerToken.is_secret(), window, cx);
-        let api_key_name_input = make_input("Key", AuthField::ApiKeyName.is_secret(), window, cx);
-        let api_key_value_input =
-            make_input("Value", AuthField::ApiKeyValue.is_secret(), window, cx);
+        let basic_username_input = make_input(
+            "Username",
+            "Username",
+            AuthField::BasicUsername.is_secret(),
+            window,
+            cx,
+        );
+        let basic_password_input = make_input(
+            "Password",
+            "Password",
+            AuthField::BasicPassword.is_secret(),
+            window,
+            cx,
+        );
+        let bearer_token_input = make_input(
+            "Token",
+            "Token",
+            AuthField::BearerToken.is_secret(),
+            window,
+            cx,
+        );
+        let api_key_name_input =
+            make_input("Key", "Key", AuthField::ApiKeyName.is_secret(), window, cx);
+        let api_key_value_input = make_input(
+            "Value",
+            "Value",
+            AuthField::ApiKeyValue.is_secret(),
+            window,
+            cx,
+        );
         let forms = AuthForms::new(request, window, cx);
         let oauth2 = OAuth2Form::new(request.id, window, cx);
         let oauth1 = OAuth1Form::new(window, cx);
@@ -1099,13 +1120,18 @@ pub(crate) fn form_row(
 /// in `auth_forms`) runs `text_input`'s masked mode, so its value never echoes in clear
 ///.
 pub(crate) fn make_input(
+    label: &'static str,
     placeholder: &'static str,
     masked: bool,
     window: &mut Window,
     cx: &mut Context<AuthTab>,
 ) -> Entity<TextInput> {
     let input = cx.new(|cx| {
-        let input = TextInput::new(window, cx).with_placeholder(SharedString::from(placeholder));
+        // The field is named by its row's label, not its placeholder: a placeholder is an
+        // example value (`us-east-1`) and is gone once the field has text.
+        let input = TextInput::new(window, cx)
+            .with_placeholder(SharedString::from(placeholder))
+            .with_accessible_label(SharedString::from(label));
         // A value that is exactly one `{{name}}` reference holds no secret, so it shows in
         // clear — the one rule, `variables`', for every masked credential field.
         if masked {
@@ -1217,3 +1243,7 @@ mod hint_wrap_tests;
 #[cfg(test)]
 #[path = "auth_narrow_pane_tests.rs"]
 mod narrow_pane_tests;
+
+#[cfg(test)]
+#[path = "auth_tab_field_label_tests.rs"]
+mod field_label_tests;
