@@ -128,7 +128,8 @@ pub(crate) struct Reorder {
     hover: Option<DropHover>,
     /// The move write to refuse, for the failure tests (the seam): a filesystem
     /// trick that fails one write wants root, a special disk or a process, and a GPUI
-    /// test should carry none of them. [`None`] in every real move.
+    /// test should carry none of them. Test builds only: a release build has no seam.
+    #[cfg(test)]
     refuse_write: Option<usize>,
 }
 
@@ -136,7 +137,20 @@ impl Reorder {
     pub(crate) fn new() -> Self {
         Self {
             hover: None,
+            #[cfg(test)]
             refuse_write: None,
+        }
+    }
+
+    /// The move write the failure tests refuse — always [`None`] outside them.
+    fn refused_write(&self) -> Option<usize> {
+        #[cfg(test)]
+        {
+            self.refuse_write
+        }
+        #[cfg(not(test))]
+        {
+            None
         }
     }
 
@@ -504,7 +518,7 @@ impl CollectionsTree {
             DropTarget::Into(container) => Some(container),
             DropTarget::Before(_) | DropTarget::After(_) => None,
         };
-        let refuse_write = self.reorder.refuse_write;
+        let refuse_write = self.reorder.refused_write();
         self.run_write(expand, window, cx, move || {
             let failure = move_work(&root, moved, target, &label, refuse_write);
             WriteReport::after_write(&root, failure)

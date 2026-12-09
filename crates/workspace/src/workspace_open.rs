@@ -142,7 +142,7 @@ pub(crate) struct OpenStore(Arc<Mutex<LocalStore>>);
 impl Global for OpenStore {}
 
 /// The app-wide wiring: the init guard, the [`WorkspaceOpen`] of every window, and the
-/// subscriptions that drop a window's entry with its workspace.
+/// subscription that gives each new window its entry.
 #[derive(Default)]
 struct Openers {
     started: bool,
@@ -463,15 +463,17 @@ fn attach(workspace: &Entity<Workspace>, cx: &mut App) {
         return;
     }
     let opener = cx.new(|_cx| WorkspaceOpen::new(workspace));
-    let release = cx.observe_release(workspace, move |_workspace, cx| {
+    // Detached: it fires once, when the workspace goes, and GPUI drops it then — kept in
+    // `Openers` it would outlive its window for the rest of the session.
+    cx.observe_release(workspace, move |_workspace, cx| {
         cx.default_global::<Openers>()
             .by_window
             .remove(&workspace_id);
-    });
+    })
+    .detach();
     cx.default_global::<Openers>()
         .by_window
         .insert(workspace_id, opener.clone());
-    cx.default_global::<Openers>()._subscriptions.push(release);
     opener.update(cx, |opener, cx| opener.reopen_last(cx));
 }
 
