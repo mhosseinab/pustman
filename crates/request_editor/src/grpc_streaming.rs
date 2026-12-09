@@ -21,7 +21,7 @@
 use std::sync::Arc;
 
 use api_model::{CloseReason, SecretValues, SessionEvent, redact_text};
-use futures::StreamExt as _;
+use futures::{FutureExt as _, StreamExt as _};
 use gpui::{
     AnyElement, AsyncApp, Context, Entity, Role, SharedString, Subscription, Task, WeakEntity,
     Window,
@@ -52,6 +52,10 @@ gpui::actions!(
         CancelStream,
     ]
 );
+
+/// The most stream events handled together; a larger burst is split so the log keeps
+/// redrawing while it drains.
+const STREAM_BATCH_MAX: usize = 256;
 
 /// The debug selector of the stream's status line above the Message log.
 pub const GRPC_STREAM_STATUS_SELECTOR: &str = "grpc-stream-status";
@@ -258,18 +262,36 @@ impl GrpcEditor {
                 };
                 cx.notify();
             });
-            while let Some(event) = events.next().await {
+            while let Some(first) = events.next().await {
+                // A fast server stream delivers many events at once: take every one that
+                // is already waiting, so they cost one recording update, one spawn and
+                // one log update together rather than each.
+                let mut batch = vec![first];
+                while batch.len() < STREAM_BATCH_MAX
+                    && !matches!(batch.last(), Some(SessionEvent::Closed { .. }))
+                {
+                    match events.next().now_or_never() {
+                        Some(Some(event)) => batch.push(event),
+                        _ => break,
+                    }
+                }
                 update(&this, cx, |editor, cx| {
-                    editor.record_stream_event(&event, cx)
+                    editor.record_stream_events(&batch, cx)
                 });
-                closed = matches!(event, SessionEvent::Closed { .. });
-                let error = match &event {
+                closed = matches!(batch.last(), Some(SessionEvent::Closed { .. }));
+                let error = batch.iter().rev().find_map(|event| match event {
                     SessionEvent::Error(error) => Some(error.message.clone()),
                     _ => None,
-                };
+                });
                 let prepared = Tokio::spawn(cx, {
                     let secrets = secrets.clone();
-                    async move { SessionStore::prepare(event, &secrets).await }
+                    async move {
+                        let mut prepared = Vec::with_capacity(batch.len());
+                        for event in batch {
+                            prepared.push(SessionStore::prepare(event, &secrets).await);
+                        }
+                        prepared
+                    }
                 });
                 let prepared = match prepared.await {
                     Ok(prepared) => prepared,
@@ -277,7 +299,7 @@ impl GrpcEditor {
                 };
                 let end = closed.then(|| events.end());
                 update(&this, cx, move |editor, cx| {
-                    editor.on_stream_event(prepared, error, cx);
+                    editor.on_stream_events(prepared, error, cx);
                     if let Some(end) = end {
                         editor.stream_ended(end.map(|end| end.status), cx);
                     }
@@ -294,23 +316,27 @@ impl GrpcEditor {
         cx.notify();
     }
 
-    fn on_stream_event(
+    fn on_stream_events(
         &mut self,
-        prepared: std::io::Result<PreparedEvent>,
+        prepared: Vec<std::io::Result<PreparedEvent>>,
         error: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        match prepared {
-            Ok(prepared) => self.stream.store.update(cx, |store, cx| {
-                store.push_prepared(prepared);
-                cx.notify();
-            }),
-            Err(error) => {
-                self.inline_error = Some(InlineError {
-                    message: format!("A message could not be kept in the log: {error}"),
-                    fix: String::new(),
-                });
+        let mut failed = None;
+        self.stream.store.update(cx, |store, cx| {
+            for prepared in prepared {
+                match prepared {
+                    Ok(prepared) => store.push_prepared(prepared),
+                    Err(error) => failed = Some(error),
+                }
             }
+            cx.notify();
+        });
+        if let Some(error) = failed {
+            self.inline_error = Some(InlineError {
+                message: format!("A message could not be kept in the log: {error}"),
+                fix: String::new(),
+            });
         }
         if let Some(message) = error {
             self.inline_error = Some(InlineError {
@@ -323,9 +349,11 @@ impl GrpcEditor {
         cx.notify();
     }
 
-    fn record_stream_event(&mut self, event: &SessionEvent, cx: &mut Context<Self>) {
+    fn record_stream_events(&mut self, events: &[SessionEvent], cx: &mut Context<Self>) {
         if let Some(recording) = self.stream.recording.as_mut() {
-            recording.record(event);
+            for event in events {
+                recording.record(event);
+            }
             recording.publish(cx);
         }
     }
@@ -356,7 +384,7 @@ impl GrpcEditor {
         let failed = SessionEvent::Error(api_model::SessionError {
             message: message.clone(),
         });
-        self.record_stream_event(&failed, cx);
+        self.record_stream_events(std::slice::from_ref(&failed), cx);
         self.finish_stream_recording(cx);
         self.push_to_log(failed, cx);
         self.inline_error = Some(InlineError {
@@ -454,7 +482,7 @@ impl GrpcEditor {
         let closed = SessionEvent::Closed {
             reason: CloseReason::Client,
         };
-        self.record_stream_event(&closed, cx);
+        self.record_stream_events(std::slice::from_ref(&closed), cx);
         self.finish_stream_recording(cx);
         self.stream.phase = StreamPhase::Ended(GrpcStatus {
             code_name: "CANCELLED",
@@ -486,7 +514,7 @@ impl GrpcEditor {
         cx.spawn(async move |this, cx| {
             if let Ok(prepared) = prepared.await {
                 update(&this, cx, move |editor, cx| {
-                    editor.on_stream_event(prepared, None, cx)
+                    editor.on_stream_events(vec![prepared], None, cx)
                 });
             }
         })
@@ -660,3 +688,7 @@ mod tests;
 #[cfg(test)]
 #[path = "grpc_streaming_method_tests.rs"]
 mod method_tests;
+
+#[cfg(test)]
+#[path = "grpc_streaming_batch_tests.rs"]
+mod batch_tests;

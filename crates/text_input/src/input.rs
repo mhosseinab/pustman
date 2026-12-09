@@ -13,8 +13,8 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClipboardItem, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, LayoutId,
+    App, Bounds, ClipboardItem, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler,
+    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Point, Role, ShapedLine,
     Style, TextAlign, TextRun, TruncateFrom, UTF16Selection, UnderlineStyle, actions, fill, point,
     relative, size,
@@ -2131,14 +2131,19 @@ impl Element for TextElement {
             return;
         };
         let painted = prepaint.truncated.as_ref().unwrap_or(&line);
-        if let Err(error) = painted.paint(
-            bounds.origin,
-            window.line_height(),
-            TextAlign::Left,
-            None,
-            window,
-            cx,
-        ) {
+        // A line wider than the field (a focused long value, its masks included) is cut
+        // at the text box, not at the field's outer edge: the padding stays clear.
+        let painted_result = window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            painted.paint(
+                bounds.origin,
+                window.line_height(),
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+        });
+        if let Err(error) = painted_result {
             log::error!("text_input: painting the field's text failed: {error}");
         }
         if focus_handle.is_focused(window)

@@ -20,7 +20,8 @@ pub enum VariableKind {
 ///
 /// A [`VariableKind::Secret`] variable never serializes its value and never shows it in
 /// `Debug` output: the file records the key, kind and description but no value, so a repo
-/// never carries a secret (REQ-VAR-SHARE-02).
+/// never carries a secret (REQ-VAR-SHARE-02). `Debug` names the imported `extra` fields but
+/// prints none of their values: an import can keep a secret there under any name.
 #[derive(Clone, PartialEq, Deserialize)]
 pub struct Variable {
     /// The `{{name}}` this variable resolves.
@@ -52,7 +53,7 @@ impl fmt::Debug for Variable {
             .field("kind", &self.kind)
             .field("enabled", &self.enabled)
             .field("description", &self.description)
-            .field("extra", &self.extra)
+            .field("extra", &self.extra.keys().collect::<Vec<_>>())
             .finish()
     }
 }
