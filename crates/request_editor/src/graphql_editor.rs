@@ -1139,6 +1139,7 @@ impl GraphQlEditor {
         };
         if !send_unresolved && let Some(names) = unresolved_names(&warnings) {
             self.unresolved_warning = Some(UnresolvedWarning::new(names.to_vec()));
+            crate::send::supersede_secret_failure(&self.response_view, &mut self.inline_error, cx);
             cx.notify();
             return;
         }
@@ -1444,7 +1445,10 @@ impl GraphQlEditor {
     }
 
     fn render_inline_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let error = self.inline_error.as_ref()?;
+        let error = self
+            .inline_error
+            .as_ref()
+            .filter(|error| !error.is_shown_by(self.response_view.read(cx)))?;
         Some(
             v_flex()
                 .id(ElementId::Name(SharedString::new_static(
@@ -2133,6 +2137,7 @@ impl Render for GraphQlEditor {
                         .gap(DynamicSpacing::Base06.rems(cx))
                         .children(self.unresolved_warning.as_ref().map(|warning| {
                             unresolved_bar(
+                                self,
                                 warning,
                                 cx.listener(|this, _event, window, cx| {
                                     this.send_anyway(window, cx)
@@ -2421,6 +2426,14 @@ pub mod graphql_subscription;
 impl VariableLineHost for GraphQlEditor {
     fn line(&self) -> &VariableLine {
         &self.variable_line
+    }
+
+    fn noticed_names(&self, cx: &App) -> Vec<String> {
+        crate::unresolved_warning::noticed_names(
+            self.unresolved_warning.as_ref(),
+            &self.response_view,
+            cx,
+        )
     }
 
     fn line_mut(&mut self) -> &mut VariableLine {

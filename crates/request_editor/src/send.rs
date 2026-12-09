@@ -51,6 +51,7 @@ use http_engine::{
     TransportError, Warning, presend_warnings,
 };
 use pustman_actions::request;
+use response_viewer::ResponseView;
 use ui::prelude::*;
 use variables::DynamicValues;
 
@@ -158,6 +159,34 @@ impl InlineError {
             fix: error.suggested_fix().to_string(),
         }
     }
+
+    /// Whether `view`'s error panel shows this very failure: a send that failed on an
+    /// unresolved secret, whose panel carries the "Set <name>" buttons. The URL row
+    /// then leaves it to the panel rather than saying it twice; the state stays, for
+    /// what reads it.
+    pub(crate) fn is_shown_by(&self, view: &ResponseView) -> bool {
+        view.unresolved_secret_names().is_some_and(|names| {
+            *self
+                == Self::from_transport(&TransportError::UnresolvedSecret {
+                    names: names.to_vec(),
+                })
+        })
+    }
+}
+
+/// A held-back send's warning bar now offers what a previous send's unresolved-secret
+/// failure offered ("Set <name>", and "Send anyway" besides): that failure's panel and
+/// inline error go, so the bar is the one notice. Any other previous outcome stays.
+pub(crate) fn supersede_secret_failure(
+    response_view: &Entity<ResponseView>,
+    inline_error: &mut Option<InlineError>,
+    cx: &mut App,
+) {
+    if response_view.read(cx).unresolved_secret_names().is_none() {
+        return;
+    }
+    response_view.update(cx, |view, cx| view.clear(cx));
+    *inline_error = None;
 }
 
 /// The facts of the last response, as `RequestEditor::status_line()` reports them: the
@@ -305,6 +334,7 @@ impl RequestEditor {
         };
         if !send_unresolved && let Some(names) = unresolved_names(&warnings) {
             self.unresolved_warning = Some(UnresolvedWarning::new(names.to_vec()));
+            supersede_secret_failure(&self.response_view, &mut self.inline_error, cx);
             cx.notify();
             return;
         }
@@ -564,6 +594,7 @@ impl RequestEditor {
     pub(super) fn render_send_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.inline_error
             .clone()
+            .filter(|error| !error.is_shown_by(self.response_view.read(cx)))
             .map(|error| self.render_inline_error(&error, cx))
     }
 

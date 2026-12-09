@@ -1,10 +1,20 @@
 //! The pre-send unresolved-variable warning (PRD REQ-VAR-07): when a send would go out
-//! with `{{names}}` nothing resolves, a non-blocking bar above the URL bar lists the
-//! names, offers "Send anyway" and can be dismissed. The check re-runs on every draft
-//! edit and every send (`recheck_unresolved`), so the bar always names what the request
-//! has *now* — a fixed variable takes it down and a new one brings it back. The warning
+//! with `{{names}}` nothing resolves, the send is held back and a non-blocking bar above
+//! the URL bar lists the names, offers "Set <name>" for each name it spells out, offers
+//! "Send anyway" and can be dismissed. While it shows it re-checks on every draft edit,
+//! scope change and keychain change (`recheck_unresolved`), so it always names what the
+//! request has *now* — a fixed variable or a secret just set takes it down. The warning
 //! also travels with the send's outcome into the Console (`send`'s `record_outcome` via
 //! `console::feed`): one write, never a second one beside it.
+//!
+//! `Decision:` one problem is said in one place per state of a send. Before a send,
+//! the variable line names an unresolved variable and offers "Set it…"; an edit never
+//! raises the bar. A held-back send raises the bar, the one notice that offers both the
+//! fix and "Send anyway"; the line then keeps only the name's chip. A send that failed
+//! on an unresolved secret ("Send anyway" on one) is the response's error panel, with
+//! its "Set <name>" buttons: the URL row's inline error and the line leave it to the
+//! panel, and the next held-back send's bar replaces that panel
+//! (`send::supersede_secret_failure`).
 //!
 //! `Decision:` the bar's names come from `resolve_request` against the editor's own
 //! scopes (`RequestEditor`'s `scopes`) — the very stack the send resolves with —
@@ -21,14 +31,16 @@
 //! sends with unresolved names.
 
 use api_model::VariableKind;
-use gpui::{AnyElement, Context, Window};
+use gpui::{AnyElement, Context, Entity, Window};
 use http_engine::Warning;
+use response_viewer::ResponseView;
 use ui::prelude::*;
 
 use variables::ScopeStack;
 
 use crate::RequestEditor;
 use crate::variable_hover::{SecretSources, scope_kind_of};
+use crate::variable_line::{VariableFix, VariableLineHost, fix_tooltip};
 
 /// Test hook: the warning bar above the URL bar while a send would use unresolved
 /// variables.
@@ -84,6 +96,35 @@ impl UnresolvedWarning {
     pub fn full_list(&self) -> String {
         self.names.join(", ")
     }
+
+    /// The names the bar spells out, each with its own "Set <name>" when the variable
+    /// line knows the fix: the line leaves these to the bar.
+    pub(crate) fn offered_names(&self) -> &[String] {
+        self.names.get(..NAMES_SHOWN).unwrap_or(&self.names)
+    }
+}
+
+/// The unresolved names a notice other than the variable line already shows with their
+/// fix ([`VariableLineHost::noticed_names`]): the ones the bar spells out while it
+/// shows, and the secrets the response's error panel offers "Set <name>" for after a
+/// send failed on them.
+pub(crate) fn noticed_names(
+    warning: Option<&UnresolvedWarning>,
+    response_view: &Entity<ResponseView>,
+    cx: &App,
+) -> Vec<String> {
+    let mut names: Vec<String> = warning
+        .map(|warning| warning.offered_names().to_vec())
+        .unwrap_or_default();
+    if let Some(secrets) = response_view.read(cx).unresolved_secret_names() {
+        names.extend(secrets.iter().cloned());
+    }
+    names
+}
+
+/// What the bar's fix button for `name` says.
+pub(crate) fn set_from_bar_label(name: &str) -> String {
+    format!("Set {name}")
 }
 
 /// The names the pre-send check reported unresolved, when that is what it reported.
@@ -148,18 +189,22 @@ impl RequestEditor {
         self.unresolved_warning.as_ref()
     }
 
-    /// Re-run the pre-send check on the draft as it is now (REQ-VAR-07): an edit or a
-    /// send re-checks, so the bar lists the names the request has after the change — or
-    /// disappears once the change resolved them. The check resolves against the editor's
-    /// scopes — the same stack the send uses — and knows the keychain the send
-    /// reads ([`Self::drop_keychain_resolved`]), so only names really unresolved
-    /// raise the bar. A draft that does not resolve at all (an unparseable URL mid-edit,
-    /// a variable cycle) has no warning to show: the send itself reports that failure
-    /// when the user tries it.
+    /// Re-run the pre-send check on a showing bar against the draft as it is now
+    /// (REQ-VAR-07): an edit, a scope change or a keychain change re-checks, so the bar
+    /// lists the names the request has after the change — or disappears once the change
+    /// resolved them. Only a send raises the bar: before one, the variable line is the
+    /// one notice that names an unresolved variable and offers its fix (module docs).
+    /// The check resolves against the editor's scopes — the same stack the send uses —
+    /// and knows the keychain the send reads ([`Self::drop_keychain_resolved`]). A draft
+    /// that does not resolve at all (an unparseable URL mid-edit, a variable cycle) has
+    /// no warning to show: the send itself reports that failure when the user tries it.
     pub(super) fn recheck_unresolved(&mut self, cx: &mut Context<Self>) {
         // Every draft edit lands here, so the tab strip's badges follow it too.
         self.refresh_tab_badges(cx);
         self.refresh_variable_line(cx);
+        if self.unresolved_warning.is_none() {
+            return;
+        }
         let ancestors = self.auth_ancestors(cx);
         let checked = match self.presend_check(&ancestors) {
             Ok(warnings) => {
@@ -195,6 +240,7 @@ impl RequestEditor {
     pub(super) fn render_unresolved_warning(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let warning = self.unresolved_warning.as_ref()?;
         Some(unresolved_bar(
+            self,
             warning,
             cx.listener(|this, _event, window, cx| this.send_anyway(window, cx)),
             cx.listener(|this, _event, window, cx| this.dismiss_unresolved_warning(window, cx)),
@@ -203,23 +249,58 @@ impl RequestEditor {
     }
 }
 
-/// The bar itself (REQ-VAR-07): the names a send would use without a value, truncated
-/// with the full list in a tooltip, then "Send anyway" and dismiss. Non-blocking:
-/// nothing else in the editor is disabled while it shows. One bar for every editor
-/// that sends (HTTP, GraphQL); each passes its own two handlers.
-pub(crate) fn unresolved_bar(
+/// The bar itself (REQ-VAR-07) — the one notice a held-back send raises: the names a
+/// send would use without a value, truncated with the full list in a tooltip, a
+/// "Set <name>" for each name it spells out that the variable line knows the fix for,
+/// then "Send anyway" and dismiss. Non-blocking: nothing else in the editor is disabled
+/// while it shows. One bar for every editor that sends (HTTP, GraphQL); each passes
+/// itself, for the fixes, and its own two handlers.
+///
+/// A fix button carries the line's own `variable-fix-<name>` debug key: while the bar
+/// shows, the line leaves that name's fix to it ([`VariableLineHost::noticed_names`]),
+/// so exactly one control on screen fixes each name.
+pub(crate) fn unresolved_bar<T: VariableLineHost>(
+    host: &T,
     warning: &UnresolvedWarning,
     send_anyway: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
+    cx: &mut Context<T>,
 ) -> AnyElement {
     let full_list = SharedString::from(warning.full_list());
+    let fixes: Vec<(String, VariableFix)> = warning
+        .offered_names()
+        .iter()
+        .filter_map(|name| Some((name.clone(), host.line().fix_for(name)?)))
+        .collect();
+    let fix_buttons: Vec<AnyElement> = fixes
+        .into_iter()
+        .map(|(name, fix)| {
+            let key = format!("variable-fix-{name}");
+            let tooltip = fix_tooltip(&fix);
+            div()
+                .debug_selector({
+                    let key = key.clone();
+                    move || key
+                })
+                .child(
+                    Button::new(SharedString::from(key), set_from_bar_label(&name))
+                        .size(ButtonSize::Medium)
+                        .style(ButtonStyle::Tinted(TintColor::Warning))
+                        .tooltip(Tooltip::text(tooltip))
+                        .on_click(cx.listener(move |host, _event, window, cx| {
+                            host.apply_line_fix(&name, &fix, window, cx)
+                        })),
+                )
+                .into_any_element()
+        })
+        .collect();
     h_flex()
         .id(ElementId::Name(SharedString::new_static(
             UNRESOLVED_WARNING_SELECTOR,
         )))
         .debug_selector(|| UNRESOLVED_WARNING_SELECTOR.to_string())
         .items_center()
+        .flex_wrap()
         .gap(DynamicSpacing::Base03.rems(cx))
         .px(DynamicSpacing::Base03.rems(cx))
         .py(DynamicSpacing::Base02.rems(cx))
@@ -227,44 +308,60 @@ pub(crate) fn unresolved_bar(
         .border_1()
         .border_color(Severity::Warning.border(cx))
         .bg(Severity::Warning.background(cx))
-        .tooltip(Tooltip::text(full_list).builder())
         .child(
-            Icon::new(IconName::TriangleAlert)
-                .size(IconSize::Small)
-                .color(Color::Warning),
-        )
-        .child(
-            Label::new(SharedString::from(format!(
-                "Unresolved variables: {}",
-                warning.summary()
-            )))
-            .size(LabelSize::Small)
-            .color(Color::Warning)
-            .truncate(),
-        )
-        .child(
-            div()
-                .debug_selector(|| SEND_ANYWAY_SELECTOR.to_string())
+            h_flex()
+                .id(SharedString::new_static("unresolved-warning-names"))
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(DynamicSpacing::Base03.rems(cx))
+                .tooltip(Tooltip::text(full_list).builder())
                 .child(
-                    Button::new("send-anyway", SharedString::new_static("Send anyway"))
-                        .size(ButtonSize::Medium)
-                        .style(ButtonStyle::Outlined)
-                        .tooltip(Tooltip::text(SharedString::new_static(
-                            "Send the request with these names left as they are",
-                        )))
-                        .on_click(send_anyway),
+                    Icon::new(IconName::TriangleAlert)
+                        .size(IconSize::Small)
+                        .color(Color::Warning),
+                )
+                .child(
+                    Label::new(SharedString::from(format!(
+                        "Unresolved variables: {}",
+                        warning.summary()
+                    )))
+                    .size(LabelSize::Small)
+                    .color(Color::Warning)
+                    .truncate(),
                 ),
         )
         .child(
-            div()
-                .debug_selector(|| DISMISS_WARNING_SELECTOR.to_string())
+            h_flex()
+                .flex_none()
+                .flex_wrap()
+                .items_center()
+                .gap(DynamicSpacing::Base03.rems(cx))
+                .children(fix_buttons)
                 .child(
-                    IconButton::new(
-                        "dismiss-unresolved-warning",
-                        IconName::X,
-                        Tooltip::text(SharedString::new_static("Dismiss this warning")),
-                    )
-                    .on_click(dismiss),
+                    div()
+                        .debug_selector(|| SEND_ANYWAY_SELECTOR.to_string())
+                        .child(
+                            Button::new("send-anyway", SharedString::new_static("Send anyway"))
+                                .size(ButtonSize::Medium)
+                                .style(ButtonStyle::Outlined)
+                                .tooltip(Tooltip::text(SharedString::new_static(
+                                    "Send the request with these names left as they are",
+                                )))
+                                .on_click(send_anyway),
+                        ),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| DISMISS_WARNING_SELECTOR.to_string())
+                        .child(
+                            IconButton::new(
+                                "dismiss-unresolved-warning",
+                                IconName::X,
+                                Tooltip::text(SharedString::new_static("Dismiss this warning")),
+                            )
+                            .on_click(dismiss),
+                        ),
                 ),
         )
         .into_any_element()
@@ -277,3 +374,7 @@ mod tests;
 #[cfg(test)]
 #[path = "unresolved_warning_keychain_tests.rs"]
 mod keychain_tests;
+
+#[cfg(test)]
+#[path = "unresolved_notice_tests.rs"]
+mod notice_tests;

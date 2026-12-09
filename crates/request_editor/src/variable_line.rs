@@ -36,6 +36,11 @@
 //! the button reads "Connect to <workspace> and set it…": it connects the tab, through
 //! the connect confirm, before it opens the editor (`workspace_connect`).
 //!
+//! While another notice shows a name with its fix — the warning bar of a held-back send,
+//! or the error panel of a send that failed on a secret — the line keeps that name's chip
+//! marked "unresolved" and leaves the message and the fix to the notice
+//! ([`VariableLineHost::noticed_names`]): one problem, one place (`unresolved_warning`).
+//!
 //! The line is recomputed when the draft or the scopes change
 //! ([`RequestEditor::refresh_variable_line`]), never in `render`.
 
@@ -139,8 +144,11 @@ impl VariableLineEntry {
 /// The fix button's label.
 const SET_IT_LABEL: &str = "Set it…";
 
+/// What an unresolved entry says while another notice carries its message and fix.
+const UNRESOLVED_LABEL: &str = "unresolved";
+
 /// What the fix button's tooltip says it does.
-fn fix_tooltip(fix: &VariableFix) -> &'static str {
+pub(crate) fn fix_tooltip(fix: &VariableFix) -> &'static str {
     match fix {
         VariableFix::EditSecret(_) => "Set this secret's value in the keychain",
         VariableFix::OpenVariablesEditor => "Open the variables editor to define it",
@@ -334,6 +342,17 @@ impl VariableLine {
         self.environment_name.as_deref()
     }
 
+    /// How `name` is fixed, while the line shows it unresolved.
+    pub(crate) fn fix_for(&self, name: &str) -> Option<VariableFix> {
+        self.entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .and_then(|entry| match &entry.state {
+                EntryState::Unresolved { fix, .. } => Some(fix.clone()),
+                EntryState::Resolved { .. } => None,
+            })
+    }
+
     /// Set the environment name; whether it changed.
     pub(crate) fn set_environment_name(&mut self, name: Option<String>) -> bool {
         let changed = self.environment_name != name;
@@ -431,6 +450,14 @@ pub(crate) trait VariableLineHost: Sized + 'static {
     fn line_mut(&mut self) -> &mut VariableLine;
     fn line_inputs(&self) -> LineInputs<'_>;
 
+    /// The unresolved names another notice already shows with their fix — the warning
+    /// bar a held-back send raised, or the error panel of a send that failed on a
+    /// secret. The line keeps their chips but leaves the message and the fix to that
+    /// notice, so one problem is said in one place (module docs).
+    fn noticed_names(&self, _cx: &App) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Recompute the line from the draft and the scopes — on a change, never in `render`.
     fn refresh_line(&mut self, cx: &mut Context<Self>) {
         let entries = self.line().compute(&self.line_inputs());
@@ -460,16 +487,7 @@ pub(crate) trait VariableLineHost: Sized + 'static {
             .connect_then(window, cx, move |window, cx| {
                 if editor
                     .update(cx, |editor, cx| {
-                        let fix = editor
-                            .line()
-                            .entries
-                            .iter()
-                            .find(|entry| entry.name == owned_name)
-                            .and_then(|entry| match &entry.state {
-                                EntryState::Unresolved { fix, .. } => Some(fix.clone()),
-                                EntryState::Resolved { .. } => None,
-                            });
-                        if let Some(fix) = fix {
+                        if let Some(fix) = editor.line().fix_for(&owned_name) {
                             editor.run_line_fix(&owned_name, &fix, window, cx);
                         }
                     })
@@ -530,8 +548,10 @@ pub(crate) trait VariableLineHost: Sized + 'static {
             .gap_x(DynamicSpacing::Base12.rems(cx))
             .gap_y(DynamicSpacing::Base02.rems(cx));
         let set_it = self.line_inputs().connect.set_it_label();
+        let noticed = self.noticed_names(cx);
         for entry in &self.line().entries {
-            line = line.child(render_entry(entry, set_it.clone(), cx));
+            let covered = noticed.contains(&entry.name);
+            line = line.child(render_entry(entry, set_it.clone(), covered, cx));
         }
         Some(line.into_any_element())
     }
@@ -540,6 +560,14 @@ pub(crate) trait VariableLineHost: Sized + 'static {
 impl VariableLineHost for RequestEditor {
     fn line(&self) -> &VariableLine {
         &self.variable_line
+    }
+
+    fn noticed_names(&self, cx: &App) -> Vec<String> {
+        crate::unresolved_warning::noticed_names(
+            self.unresolved_warning.as_ref(),
+            &self.response_view,
+            cx,
+        )
     }
 
     fn line_mut(&mut self) -> &mut VariableLine {
@@ -588,6 +616,7 @@ impl RequestEditor {
 fn render_entry<T: VariableLineHost>(
     entry: &VariableLineEntry,
     set_it: Option<String>,
+    covered: bool,
     cx: &mut Context<T>,
 ) -> AnyElement {
     let resolved = matches!(entry.state, EntryState::Resolved { .. });
@@ -658,6 +687,15 @@ fn render_entry<T: VariableLineHost>(
             )
             .into_any_element()
         }
+        // Another notice says what is missing and offers the fix: the chip stays, marked
+        // unresolved in words too (never by color alone).
+        EntryState::Unresolved { .. } if covered => row
+            .child(
+                Label::new(SharedString::new_static(UNRESOLVED_LABEL))
+                    .size(LabelSize::XSmall)
+                    .color(Color::Muted),
+            )
+            .into_any_element(),
         EntryState::Unresolved { message, fix } => {
             let fix = fix.clone();
             let name = entry.name.clone();

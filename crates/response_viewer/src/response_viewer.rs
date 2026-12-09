@@ -338,6 +338,16 @@ impl ResponseView {
         cx.notify();
     }
 
+    /// The secrets the error panel says have no value — an `UnresolvedSecret` failure's
+    /// names — when that is what it shows: the editors leave that failure to the panel
+    /// (its "Set <name>" buttons) instead of repeating it.
+    pub fn unresolved_secret_names(&self) -> Option<&[String]> {
+        match self.error.as_ref()? {
+            TransportError::UnresolvedSecret { names } => Some(names),
+            _ => None,
+        }
+    }
+
     /// [`Self::set_error`] for a send's own failure: the panel is bound to `send` — the
     /// inputs this very send ran with, or [`None`] when it never got that far — and
     /// never to whatever another send left installed app-wide.
