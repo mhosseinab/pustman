@@ -147,6 +147,18 @@ impl ScopeStack {
         })
     }
 
+    /// The narrowest scope holding a disabled `name`, when no enabled one resolves it:
+    /// the name exists but a send skips it, which "not defined" would misreport.
+    pub fn disabled_in(&self, name: &str) -> Option<ScopeKind> {
+        if self.find(name).is_some() {
+            return None;
+        }
+        self.scopes
+            .iter()
+            .find(|scope| scope.variables.iter().any(|variable| variable.key == name))
+            .map(|scope| scope.kind)
+    }
+
     /// The value a bound variable resolves to: its local value when the caller supplied
     /// one, else its shared value. A secret never resolves from the file.
     fn value_of<'a>(&'a self, variable: &'a Variable) -> Option<&'a str> {
@@ -186,3 +198,7 @@ mod clone_tests;
 #[cfg(test)]
 #[path = "scope_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "scope_disabled_in_tests.rs"]
+mod disabled_in_tests;

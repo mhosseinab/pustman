@@ -402,6 +402,10 @@ impl VariableLine {
                     fix: VariableFix::OpenVariablesEditor,
                 }
             }
+            None if let Some(kind) = scopes.disabled_in(name) => EntryState::Unresolved {
+                message: format!("is disabled in {}.", self.scope_name(Some(kind))),
+                fix: VariableFix::OpenVariablesEditor,
+            },
             None => {
                 let has_environment = scopes
                     .scopes()
@@ -720,3 +724,7 @@ mod secret_guess_tests;
 #[cfg(test)]
 #[path = "variable_line_session_tests.rs"]
 mod session_tests;
+
+#[cfg(test)]
+#[path = "variable_line_disabled_tests.rs"]
+mod disabled_tests;

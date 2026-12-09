@@ -552,7 +552,16 @@ impl VariableHover {
                     };
                     buttons.push((PopoverAction::AddTo(kind), label));
                 }
-                ValueLine::NotDefined(format!("{} is not defined", display.name))
+                match self.scopes.disabled_in(&hovered.name) {
+                    Some(kind) => ValueLine::NotDefined(format!(
+                        "{} is disabled in {}",
+                        display.name,
+                        self.writes
+                            .scope_name(kind)
+                            .map_or_else(|| scope_label(Some(kind)), str::to_string)
+                    )),
+                    None => ValueLine::NotDefined(format!("{} is not defined", display.name)),
+                }
             }
             _ => ValueLine::Text(display.value.clone()),
         };
