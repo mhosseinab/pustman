@@ -16,6 +16,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, Context, Entity, EntityId, Global, Subscription, Task, WeakEntity, Window};
 use ui::prelude::*;
@@ -59,6 +60,10 @@ const BRANCH_SELECTOR: &str = "status-git-branch";
 /// The item's stable element id: one readout per status bar.
 const BRANCH_ITEM_ID: &str = "git-branch-item";
 
+/// How long the watcher must stay quiet before its events re-ask git: a save or a
+/// checkout lands as a burst of events, and each would otherwise start a `git` child.
+const WATCHER_QUIET: Duration = Duration::from_millis(250);
+
 /// The readout's text, and its tooltip's meta line: what the number counts.
 const DIRTY_MEANING: &str = "changed files in the working tree";
 
@@ -76,6 +81,9 @@ pub(crate) struct BranchItem {
     /// The refresh in flight. Replacing it cancels the answer before it lands — a
     /// dropped `Task` cancels its work (AGENTS.md), which is what a newer trigger wants.
     refreshing: Option<Task<()>>,
+    /// The watcher event waiting out [`WATCHER_QUIET`]; the next event replaces (and so
+    /// cancels) it, which is what collapses a burst into one refresh.
+    pending_watch: Option<Task<()>>,
     /// Kept so the workspace-open and window-focus triggers keep firing; dropping them
     /// would silently stop the refreshes (AGENTS.md).
     _subscriptions: Vec<Subscription>,
@@ -108,6 +116,7 @@ impl BranchItem {
             status: None,
             problem: None,
             refreshing: None,
+            pending_watch: None,
             _subscriptions: vec![_activation_observer, _switch_observer],
         }
     }
@@ -118,7 +127,11 @@ impl BranchItem {
         self._subscriptions
             .push(cx.subscribe(open, |this, open, _event, cx| {
                 let root = open.read_with(cx, |open, _cx| open.root().map(Path::to_path_buf));
-                this.set_root(root, cx);
+                this.pending_watch = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(WATCHER_QUIET).await;
+                    // Gone with its window while waiting: nothing left to refresh.
+                    this.update(cx, |item, cx| item.set_root(root, cx)).ok();
+                }));
             }));
         let root = open.read_with(cx, |open, _cx| open.root().map(Path::to_path_buf));
         self.set_root(root, cx);
@@ -180,6 +193,16 @@ impl BranchItem {
     }
 }
 
+/// The first non-blank line of `message`: git's errors run to several lines, and the
+/// strip has room for one.
+fn first_line(message: &str) -> &str {
+    message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+}
+
 /// The branch readout's tooltip: the branch, then how many files changed.
 fn tooltip_lines(status: &GitStatus) -> (String, String) {
     (
@@ -194,19 +217,26 @@ impl Render for BranchItem {
             .id(BRANCH_ITEM_ID)
             .debug_selector(|| BRANCH_SELECTOR.to_owned())
             .min_w_0()
-            .gap(DynamicSpacing::Base02.rems(cx));
+            .gap(DynamicSpacing::Base02.rems(cx))
+            // A tab stop, so keyboard and screen-reader users reach the readout and its
+            // tooltip too.
+            .focusable()
+            .tab_stop(true)
+            .focus_visible(|style| style.border_color(cx.theme().colors().border_focused));
         if let Some(problem) = self.problem.clone() {
             // A repository Pustman cannot read says why here, where the user is looking
-            // (AGENTS.md › errors reach the user). The label truncates; the tooltip keeps
-            // the full message.
+            // (AGENTS.md › errors reach the user). The strip shows git's first line; the
+            // tooltip keeps the full message.
+            let headline = SharedString::from(first_line(&problem).to_owned());
             item = item
+                .aria_label(SharedString::from(format!("Git status failed: {headline}")))
                 .child(
                     Icon::new(IconName::CircleAlert)
                         .size(IconSize::Small)
                         .color(Color::Error),
                 )
                 .child(
-                    Label::new(problem.clone())
+                    Label::new(headline)
                         .size(LabelSize::Small)
                         .color(Color::Error)
                         .truncate(),
@@ -217,8 +247,10 @@ impl Render for BranchItem {
             // The tooltip splits the readout: the branch as its title, the count with
             // what it counts as its meta line (the tooltips sheet, 26:7548).
             let (title, meta) = tooltip_lines(status);
+            let accessible = SharedString::from(format!("Git branch {title}, {meta}"));
             let tooltip = Tooltip::with_meta(title, meta);
             item = item
+                .aria_label(accessible)
                 .child(
                     Icon::new(IconName::GitBranch)
                         .size(IconSize::Small)
@@ -307,3 +339,7 @@ mod tests;
 #[cfg(test)]
 #[path = "status_item_tooltip_tests.rs"]
 mod tooltip_tests;
+
+#[cfg(test)]
+#[path = "status_item_watch_tests.rs"]
+mod watch_tests;
