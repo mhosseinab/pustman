@@ -384,6 +384,12 @@ impl OAuth2Form {
         }
     }
 
+    /// The text the token host line shows.
+    #[cfg(test)]
+    pub(crate) fn token_host_line(&self) -> SharedString {
+        crate::auth_forms::sent_to_line(&self.token_host).0
+    }
+
     /// The credential values the REQ-VAR-SHARE-03 nudge checks for literal text.
     pub(crate) fn secret_values(&self) -> [Option<&str>; 2] {
         [Some(&self.base.client_secret), Some(&self.password)]

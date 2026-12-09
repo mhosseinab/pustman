@@ -82,15 +82,30 @@ fn test_token_url_through_a_secret_variable_hides_its_host(cx: &mut TestAppConte
         ScopeKind::Environment,
         vec![variable(
             "idp",
-            "https://idp.example.test",
+            "https://placeholder.example.test",
             VariableKind::Secret,
         )],
     );
+    // A secret resolves only from its local value, never from the file.
+    scopes.set_local_value("idp", "https://idp.example.test");
     editor.update(cx, |editor, cx| editor.set_scopes(scopes, cx));
     draw_window(cx);
 
     assert_eq!(cx.read(|cx| tab.read(cx).oauth2.token_host()), None);
-    assert!(cx.debug_bounds("auth-oauth2-token-host").is_some());
+    let line = cx.read(|cx| tab.read(cx).oauth2.token_host_line());
+    assert_eq!(
+        line.as_ref(),
+        "Host hidden: the URL uses a secret variable.",
+        "the row stays, saying why the host is not named"
+    );
+    assert!(
+        !line.contains("idp.example.test"),
+        "the secret's host is never on screen: {line}"
+    );
+    assert!(
+        cx.debug_bounds("auth-oauth2-token-host").is_some(),
+        "the row is drawn with the placeholder"
+    );
 }
 
 #[gpui::test]

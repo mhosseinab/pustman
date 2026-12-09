@@ -1070,10 +1070,9 @@ fn blank_variables(text: &str) -> String {
     blanked
 }
 
-/// A "Sent to" line: the host a credential goes to, truncated with the full host in its
-/// tooltip — or why it cannot be named. The JWT form's and the OAuth 2.0 form's.
-pub(crate) fn render_sent_to(id: &'static str, host: &TargetHost) -> AnyElement {
-    let (text, color) = match host {
+/// The text a host line shows for `host`, and its color.
+pub(crate) fn sent_to_line(host: &TargetHost) -> (SharedString, Color) {
+    match host {
         TargetHost::Host(host) => (SharedString::from(host.clone()), Color::Default),
         TargetHost::Secret => (
             SharedString::new_static("Host hidden: the URL uses a secret variable."),
@@ -1083,7 +1082,13 @@ pub(crate) fn render_sent_to(id: &'static str, host: &TargetHost) -> AnyElement 
             SharedString::new_static("Set a full URL to see which host receives this."),
             Color::Muted,
         ),
-    };
+    }
+}
+
+/// A "Sent to" line: the host a credential goes to, truncated with the full host in its
+/// tooltip — or why it cannot be named. The JWT form's and the OAuth 2.0 form's.
+pub(crate) fn render_sent_to(id: &'static str, host: &TargetHost) -> AnyElement {
+    let (text, color) = sent_to_line(host);
     h_flex()
         .id(ElementId::Name(SharedString::new_static(id)))
         .debug_selector(move || id.to_string())
