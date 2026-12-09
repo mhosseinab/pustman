@@ -323,7 +323,7 @@ impl EditState {
         window: &Window,
         cx: &mut Context<E>,
     ) {
-        let offset = offset.min(self.buffer.len());
+        let offset = self.buffer.snap_left(offset);
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.goal_column = None;
@@ -339,7 +339,7 @@ impl EditState {
         window: &Window,
         cx: &mut Context<E>,
     ) {
-        let offset = offset.min(self.buffer.len());
+        let offset = self.buffer.snap_left(offset);
         if self.selection_reversed {
             self.selected_range.start = offset;
         } else {
@@ -562,7 +562,7 @@ impl EditState {
 
     /// The start of the line `offset` is on.
     pub fn line_start(&self, offset: usize) -> usize {
-        let offset = offset.min(self.buffer.len());
+        let offset = self.buffer.snap_left(offset);
         match self.buffer.slice(0..offset).rfind('\n') {
             Some(index) => index + 1,
             None => 0,
@@ -571,7 +571,7 @@ impl EditState {
 
     /// The end of the line `offset` is on — the line break's offset, or the text end.
     pub fn line_end(&self, offset: usize) -> usize {
-        let offset = offset.min(self.buffer.len());
+        let offset = self.buffer.snap_left(offset);
         match self.buffer.slice(offset..self.buffer.len()).find('\n') {
             Some(index) => offset + index,
             None => self.buffer.len(),
