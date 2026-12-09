@@ -65,6 +65,9 @@ use crate::transport::Transport;
 /// How long the user has to finish signing in before the listener gives up.
 pub const DEFAULT_AUTHORIZE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// How long the listener waits after a failed `accept` before trying again.
+const ACCEPT_RETRY_PAUSE: Duration = Duration::from_millis(100);
+
 /// How long one connection to the listener may take, from accept to response.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -743,12 +746,14 @@ struct Callback {
     host: String,
     /// `http://127.0.0.1:<port>`: the only `Origin` a POST is taken from.
     origin: String,
-    /// The one shot: set by the first callback, success or failure.
-    outcome: Mutex<Option<Result<CallbackParams, AuthorizeError>>>,
+    /// The one shot: set by the first callback, success or failure, with the number of
+    /// the connection that delivered it — the flow ends once THAT connection has written
+    /// its page, never when another one happens to finish first.
+    outcome: Mutex<Option<(usize, Result<CallbackParams, AuthorizeError>)>>,
 }
 
 impl Callback {
-    fn outcome(&self) -> MutexGuard<'_, Option<Result<CallbackParams, AuthorizeError>>> {
+    fn outcome(&self) -> MutexGuard<'_, Option<(usize, Result<CallbackParams, AuthorizeError>)>> {
         crate::lock(&self.outcome)
     }
 }
@@ -761,30 +766,48 @@ async fn serve(
     request_timeout: Duration,
 ) -> Result<CallbackParams, AuthorizeError> {
     let mut connections = FuturesUnordered::new();
+    let mut next_connection = 0usize;
     loop {
         tokio::select! {
             accepted = listener.accept(), if connections.len() < MAX_CONNECTIONS => {
-                if let Ok((stream, _peer)) = accepted {
-                    connections.push(serve_connection(stream, callback.clone(), request_timeout));
+                match accepted {
+                    Ok((stream, _peer)) => {
+                        let connection = next_connection;
+                        next_connection = next_connection.wrapping_add(1);
+                        connections.push(serve_connection(
+                            stream,
+                            callback.clone(),
+                            request_timeout,
+                            connection,
+                        ));
+                    }
+                    // A failing accept (out of file descriptors, say) tends to fail again
+                    // at once: pause rather than spin on it.
+                    Err(_error) => tokio::time::sleep(ACCEPT_RETRY_PAUSE).await,
                 }
             }
-            Some(()) = connections.next(), if !connections.is_empty() => {
-                if let Some(outcome) = callback.outcome().take() {
-                    return outcome;
+            Some(finished) = connections.next(), if !connections.is_empty() => {
+                let mut outcome = callback.outcome();
+                if outcome.as_ref().is_some_and(|(taken_by, _)| *taken_by == finished)
+                    && let Some((_, result)) = outcome.take()
+                {
+                    return result;
                 }
             }
         }
     }
 }
 
+/// Serve one connection to its end; returns its number.
 async fn serve_connection(
     stream: tokio::net::TcpStream,
     callback: Arc<Callback>,
     request_timeout: Duration,
-) {
+    number: usize,
+) -> usize {
     let service = service_fn(move |request: Request<Incoming>| {
         let callback = callback.clone();
-        async move { Ok::<_, Infallible>(respond(request, &callback).await) }
+        async move { Ok::<_, Infallible>(respond(request, &callback, number).await) }
     });
     let connection = http1::Builder::new()
         .keep_alive(false)
@@ -795,9 +818,14 @@ async fn serve_connection(
         // complete callback request counts.
         Ok(Ok(())) | Ok(Err(_)) | Err(_) => {}
     }
+    number
 }
 
-async fn respond(request: Request<Incoming>, callback: &Callback) -> Response<String> {
+async fn respond(
+    request: Request<Incoming>,
+    callback: &Callback,
+    connection: usize,
+) -> Response<String> {
     let host_matches = request
         .headers()
         .get(header::HOST)
@@ -813,12 +841,12 @@ async fn respond(request: Request<Incoming>, callback: &Callback) -> Response<St
     }
     let query = request.uri().query().unwrap_or_default().to_string();
     match (request.method(), callback.kind) {
-        (&Method::GET, ResponseKind::Code) => consume(query.as_bytes(), callback),
+        (&Method::GET, ResponseKind::Code) => consume(query.as_bytes(), callback, connection),
         (&Method::GET, ResponseKind::Token) => {
             // The token is in the fragment, which the browser does not send; only an
             // error comes back in the query (§4.2.2.1 allows either).
             if url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| name == "error") {
-                consume(query.as_bytes(), callback)
+                consume(query.as_bytes(), callback, connection)
             } else {
                 page(StatusCode::OK, Page::FragmentPoster, callback)
             }
@@ -835,7 +863,7 @@ async fn respond(request: Request<Incoming>, callback: &Callback) -> Response<St
                 .collect()
                 .await
             {
-                Ok(body) => consume(&body.to_bytes(), callback),
+                Ok(body) => consume(&body.to_bytes(), callback, connection),
                 Err(_too_large_or_broken) => {
                     page(StatusCode::PAYLOAD_TOO_LARGE, Page::Failure, callback)
                 }
@@ -846,7 +874,7 @@ async fn respond(request: Request<Incoming>, callback: &Callback) -> Response<St
 }
 
 /// Take the one shot with these callback parameters, and answer the browser.
-fn consume(form: &[u8], callback: &Callback) -> Response<String> {
+fn consume(form: &[u8], callback: &Callback, connection: usize) -> Response<String> {
     let result = read_callback(form, callback);
     let succeeded = result.is_ok();
     {
@@ -855,7 +883,7 @@ fn consume(form: &[u8], callback: &Callback) -> Response<String> {
             // Another connection took the shot first.
             return page(StatusCode::GONE, Page::Failure, callback);
         }
-        *outcome = Some(result);
+        *outcome = Some((connection, result));
     }
     if succeeded {
         page(StatusCode::OK, Page::Success, callback)

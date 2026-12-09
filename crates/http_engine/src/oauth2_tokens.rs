@@ -126,7 +126,18 @@ fn origin_of(url: &str) -> String {
     }
 }
 
-/// Who issued a token set: the token URL's origin and the client id.
+/// The token endpoint a token set is bound to: the token URL without its userinfo,
+/// query and fragment — origin AND path, so two tenants or realms on one host
+/// (`/tenant-a/token`, `/tenant-b/token`) never share a token. Text that is not a URL
+/// stands for itself.
+fn token_endpoint_of(url: &str) -> String {
+    match Url::parse(url.trim()) {
+        Ok(url) => format!("{}{}", url.origin().ascii_serialization(), url.path()),
+        Err(_) => url.trim().to_string(),
+    }
+}
+
+/// Who issued a token set: the token endpoint and the client id.
 #[derive(Clone, PartialEq, Eq)]
 struct Provider {
     token_origin: String,
@@ -134,9 +145,19 @@ struct Provider {
 }
 
 impl Provider {
+    /// Whether a stored binding names the provider `auth` uses. A binding written by an
+    /// older build holds the token URL's origin alone; it still matches that origin, and
+    /// the next token saved for it is bound to the whole endpoint.
+    fn matches(&self, auth: &OAuth2Auth) -> bool {
+        let current = Provider::of(auth);
+        self.client_id == current.client_id
+            && (self.token_origin == current.token_origin
+                || self.token_origin == origin_of(&auth.token_url))
+    }
+
     fn of(auth: &OAuth2Auth) -> Self {
         Self {
-            token_origin: origin_of(&auth.token_url),
+            token_origin: token_endpoint_of(&auth.token_url),
             client_id: auth.client_id.clone(),
         }
     }
@@ -543,7 +564,7 @@ impl OAuth2Tokens {
             let mut stored = load(fetch.secrets.as_ref(), &fetch.key)?;
             // Checked before anything goes anywhere: a token issued elsewhere is neither
             // sent nor refreshed with this request's token URL and client.
-            if stored.provider != Provider::of(&fetch.auth) {
+            if !stored.provider.matches(&fetch.auth) {
                 return Err(OAuthTokenMissing::IssuedForDifferentProvider);
             }
             match &stored.api_origin {
@@ -750,3 +771,7 @@ fn is_token68(text: &str) -> bool {
 #[cfg(test)]
 #[path = "oauth2_tokens_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "oauth2_tokens_provider_binding_tests.rs"]
+mod provider_binding_tests;

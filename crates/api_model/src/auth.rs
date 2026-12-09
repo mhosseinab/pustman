@@ -380,7 +380,12 @@ fn parse_auth(value: serde_json::Value) -> Auth {
 
     // A workspace saved before these kinds were modelled kept an imported Postman auth raw,
     // its fields still in the Postman group (`"digest": [...]`): map it as an import would.
-    if matches!(tag, "digest" | "oauth2" | "awsv4" | "jwt") && object.contains_key(tag) {
+    // Only an object holding nothing but the tag and its group is that legacy shape: a
+    // current `digest`/`oauth2` auth whose `extra` happens to hold a key named like its
+    // tag keeps its own fields (and an OAuth 2.0 auth its stored-token reference).
+    let is_legacy_group =
+        object.contains_key(tag) && object.keys().all(|key| key == "type" || key == tag);
+    if matches!(tag, "digest" | "oauth2" | "awsv4" | "jwt") && is_legacy_group {
         return import_auth(&value, "auth", &mut ImportReport::default());
     }
     // An `oauth1` auth saved while the kind was kept raw holds its Postman group: it stays
@@ -494,3 +499,7 @@ mod debug_redaction_tests;
 #[cfg(test)]
 #[path = "auth_credentials_tests.rs"]
 mod credentials_tests;
+
+#[cfg(test)]
+#[path = "auth_legacy_group_tests.rs"]
+mod legacy_group_tests;
