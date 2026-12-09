@@ -191,45 +191,23 @@ fn note_callbacks_and_links(
 }
 
 /// Bound the input, then parse JSON (a leading `{`) or YAML into a depth-checked value.
+/// JSON goes through the Postman importer's bounded parse, which checks the depth on the
+/// raw bytes before anything is allocated; YAML's depth is checked while it is converted.
 pub(crate) fn parse_bounded(bytes: &[u8], limits: &ImportLimits) -> Result<Value, ImportError> {
+    let first = bytes.iter().find(|byte| !byte.is_ascii_whitespace());
+    if first == Some(&b'{') {
+        return crate::postman::parse_bounded(bytes, limits);
+    }
     if bytes.len() > limits.max_bytes {
         return Err(ImportError::TooLarge {
             size: bytes.len(),
             limit: limits.max_bytes,
         });
     }
-    let first = bytes.iter().find(|byte| !byte.is_ascii_whitespace());
-    if first == Some(&b'{') {
-        // serde_json's own recursion limit keeps the parse itself off a deep stack.
-        let value: Value = serde_json::from_slice(bytes)
-            .map_err(|error| ImportError::Invalid(error.to_string()))?;
-        if depth_exceeds(&value, limits.max_depth) {
-            return Err(ImportError::TooDeep {
-                limit: limits.max_depth,
-            });
-        }
-        Ok(value)
-    } else {
-        // serde_yaml_ng bounds recursion and alias expansion while parsing.
-        let value: serde_yaml_ng::Value = serde_yaml_ng::from_slice(bytes)
-            .map_err(|error| ImportError::Invalid(error.to_string()))?;
-        yaml_to_json(value, limits.max_depth, 0)
-    }
-}
-
-fn depth_exceeds(value: &Value, remaining: usize) -> bool {
-    match value {
-        Value::Array(items) => {
-            remaining == 0 || items.iter().any(|item| depth_exceeds(item, remaining - 1))
-        }
-        Value::Object(fields) => {
-            remaining == 0
-                || fields
-                    .values()
-                    .any(|item| depth_exceeds(item, remaining - 1))
-        }
-        _ => false,
-    }
+    // serde_yaml_ng bounds recursion and alias expansion while parsing.
+    let value: serde_yaml_ng::Value = serde_yaml_ng::from_slice(bytes)
+        .map_err(|error| ImportError::Invalid(error.to_string()))?;
+    yaml_to_json(value, limits.max_depth, 0)
 }
 
 /// YAML → JSON value. Non-string keys (`200:` response codes) become their text, which
@@ -589,3 +567,7 @@ mod tests;
 #[cfg(test)]
 #[path = "openapi_dropped_tests.rs"]
 mod dropped_tests;
+
+#[cfg(test)]
+#[path = "openapi_bounded_parse_tests.rs"]
+mod bounded_parse_tests;

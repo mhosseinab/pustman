@@ -238,7 +238,9 @@ pub fn export_collection(collection: &Collection) -> (Vec<u8>, ExportReport) {
 // ---------------------------------------------------------------------------------------------
 // Parsing bounds (before full parsing)
 
-fn parse_bounded(bytes: &[u8], limits: &ImportLimits) -> Result<Value, ImportError> {
+/// Bound a JSON document's size and nesting depth before parsing it: the one bounded JSON
+/// parse every importer shares (the OpenAPI importer's JSON branch included).
+pub(crate) fn parse_bounded(bytes: &[u8], limits: &ImportLimits) -> Result<Value, ImportError> {
     if bytes.len() > limits.max_bytes {
         return Err(ImportError::TooLarge {
             size: bytes.len(),
