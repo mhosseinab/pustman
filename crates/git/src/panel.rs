@@ -1020,8 +1020,23 @@ impl GitPanel {
             let remote = cx.background_executor().spawn(remote).await;
             this.update_in(cx, |panel, window, cx| {
                 panel.branch_menu_task = None;
-                match local.and_then(|local| remote.map(|remote| (local, remote))) {
-                    Ok((local, remote)) => panel.show_branch_menu(local, remote, window, cx),
+                // Remote branches are optional: a remote git cannot list must not keep
+                // the user from switching between local ones.
+                match local {
+                    Ok(local) => {
+                        let remote = remote.unwrap_or_else(|error| {
+                            panel.toast(
+                                format!(
+                                    "Remote branches could not be listed: {}",
+                                    error_reason(&error)
+                                ),
+                                Severity::Warning,
+                                cx,
+                            );
+                            Vec::new()
+                        });
+                        panel.show_branch_menu(local, remote, window, cx);
+                    }
                     Err(error) => panel.toast(
                         failure_message(Command::SwitchBranch, &error),
                         Severity::Error,
@@ -1855,6 +1870,10 @@ fn toggle_panel(_: &TogglePanel, cx: &mut App) {
         }
     });
 }
+
+#[cfg(test)]
+#[path = "panel_remote_listing_tests.rs"]
+mod remote_listing_tests;
 
 #[cfg(test)]
 #[path = "panel_tests.rs"]

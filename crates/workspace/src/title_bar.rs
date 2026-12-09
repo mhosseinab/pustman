@@ -17,9 +17,10 @@ use std::rc::Rc;
 use gpui::{
     Action, Anchor, AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, Decorations, Entity,
     EntityId, FocusHandle, Focusable, Global, HitboxBehavior, IntoElement,
-    KeyBindingContextPredicate, KeyDownEvent, Menu, MouseButton, MouseDownEvent, OwnedMenu,
-    OwnedMenuItem, ParentElement, Pixels, Point, Render, ResizeEdge, Role, Size, Subscription,
-    Tiling, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, point, px,
+    KeyBindingContextPredicate, KeyDownEvent, Menu, MouseButton, MouseDownEvent, MouseMoveEvent,
+    OwnedMenu, OwnedMenuItem, ParentElement, Pixels, Point, Render, ResizeEdge, Role, Size,
+    Subscription, Tiling, WeakEntity, WeakFocusHandle, Window, anchored, canvas, deferred, point,
+    px,
 };
 use pustman_actions::quick_open;
 use pustman_actions::workspace::{CreateWorkspace, OpenWorkspace};
@@ -1086,9 +1087,15 @@ impl TitleBar {
                     MouseButton::Left,
                     cx.listener(|this, _event, _window, _cx| this.should_move = false),
                 )
-                .on_mouse_move(cx.listener(|this, _event, window, _cx| {
-                    if this.should_move {
-                        this.should_move = false;
+                .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, _cx| {
+                    if !this.should_move {
+                        return;
+                    }
+                    this.should_move = false;
+                    // A release outside the window reaches no handler here, so the arm
+                    // can outlive the press: only a move with the button still down is
+                    // the drag it was armed for.
+                    if event.pressed_button == Some(MouseButton::Left) {
                         window.start_window_move();
                     }
                 }))
@@ -1242,3 +1249,7 @@ mod installed_menus_tests;
 #[cfg(test)]
 #[path = "title_bar_submenu_tests.rs"]
 mod submenu_tests;
+
+#[cfg(test)]
+#[path = "title_bar_release_outside_tests.rs"]
+mod release_outside_tests;
