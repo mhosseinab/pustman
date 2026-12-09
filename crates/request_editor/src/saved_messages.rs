@@ -302,6 +302,13 @@ impl SavedMessages {
         self.changed(cx);
     }
 
+    /// The popover closed: an open rename and its error don't outlive it.
+    pub fn dismiss(&mut self, cx: &mut Context<Self>) {
+        if self.renaming.take().is_some() | self.error.take().is_some() {
+            cx.notify();
+        }
+    }
+
     fn cancel_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.renaming = None;
         self.error = None;
@@ -583,3 +590,7 @@ fn format_badge(kind: ComposerKind) -> &'static str {
 #[cfg(test)]
 #[path = "saved_messages_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "saved_messages_dismiss_tests.rs"]
+mod dismiss_tests;

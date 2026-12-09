@@ -815,6 +815,7 @@ impl WebSocketEditor {
 
     fn close_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.saved_open = false;
+        self.saved_messages.update(cx, |list, cx| list.dismiss(cx));
         window.focus(&self.saved_button_focus, cx);
         cx.notify();
     }
