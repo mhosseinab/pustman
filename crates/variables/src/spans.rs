@@ -62,3 +62,7 @@ fn state_of(name: &str, scopes: &ScopeStack) -> SpanState {
 #[cfg(test)]
 #[path = "spans_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "spans_unset_secret_tests.rs"]
+mod unset_secret_tests;
