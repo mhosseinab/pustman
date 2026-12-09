@@ -183,6 +183,10 @@ pub struct GrpcEditor {
     offers_plaintext: bool,
     /// The folder relative `.proto` paths resolve against: the window's workspace.
     workspace_root: Option<PathBuf>,
+    /// Whether the descriptor paths were typed in this tab. Paths read from a workspace
+    /// file are untrusted: until the user edits them, they must resolve inside the
+    /// workspace (`grpc_descriptors::confine`).
+    paths_confirmed: bool,
     save_root: Option<PathBuf>,
     had_file_in: Option<PathBuf>,
     file_gone: bool,
@@ -669,6 +673,7 @@ impl GrpcEditor {
             scopes: Arc::new(ScopeStack::new()),
             binding: SessionBinding::default(),
             offers_plaintext: false,
+            paths_confirmed: had_file_in.is_none(),
             workspace_root,
             save_root: None,
             had_file_in,
@@ -932,6 +937,7 @@ impl GrpcEditor {
             }
         };
         if changed {
+            self.paths_confirmed = true;
             self.draft_edited(cx);
             self.start_load(Some(RELOAD_DELAY), cx);
         }
@@ -1071,6 +1077,7 @@ impl GrpcEditor {
             },
             _ => DescriptorSource::default(),
         };
+        self.paths_confirmed = true;
         self.source_bar
             .update(cx, |bar, cx| bar.set_selected(index, cx));
         let text = source_path_text(&self.draft.descriptor_source);
