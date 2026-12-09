@@ -156,6 +156,10 @@ impl ItemDiffView {
                     }
                 }
             }
+            // A side too large or binary: say why, and draw no lines.
+            DiffContent::Raw { lines, error } if lines.is_empty() => {
+                parse_error = Some(format!("No diff is shown: {error}."));
+            }
             DiffContent::Raw { lines, error } => {
                 parse_error = Some(format!(
                     "This file could not be read as a request ({error}). Showing the raw text diff."
