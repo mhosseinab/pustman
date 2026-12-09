@@ -1602,11 +1602,20 @@ impl TextInput {
         cx.emit(TextInputEvent::Submitted);
     }
 
+    /// `Decision:` while the field shows masks, Copy and Cut are no-ops — the value
+    /// must not reach the clipboard, and a cut that deleted without copying would lose
+    /// it. The context menu disables both for the same reason (`FieldMenuState::masked`).
     fn copy(&mut self, _: &Copy, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.masks_now() {
+            return;
+        }
         self.state.copy(cx);
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        if self.masks_now() {
+            return;
+        }
         self.state.cut(window, cx);
     }
 
@@ -2205,3 +2214,7 @@ mod padding_tests;
 #[cfg(test)]
 #[path = "input_context_menu_tests.rs"]
 mod context_menu_tests;
+
+#[cfg(test)]
+#[path = "input_masked_clipboard_tests.rs"]
+mod masked_clipboard_tests;
