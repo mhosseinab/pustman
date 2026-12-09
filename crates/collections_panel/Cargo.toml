@@ -19,6 +19,7 @@ path = "src/collections_panel.rs"
 [dependencies]
 api_model.workspace = true
 environment_picker.workspace = true
+futures.workspace = true
 gpui.workspace = true
 log.workspace = true
 pustman_actions.workspace = true

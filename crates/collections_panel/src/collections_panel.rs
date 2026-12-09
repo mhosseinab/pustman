@@ -27,6 +27,9 @@ pub use tree::{CollectionsTree, PANEL_ID, TreeRow};
 // here rather than inside `tree::`, so the `tree::` test filter keeps selecting only
 // the tree's own tests.
 #[cfg(test)]
+#[path = "tree_orphan_children_tests.rs"]
+mod tree_orphan_children_tests;
+#[cfg(test)]
 #[path = "tree_orphans_tests.rs"]
 mod tree_orphans_tests;
 
@@ -41,6 +44,11 @@ mod crud_integrity_tests;
 #[path = "crud_queue_tests.rs"]
 mod crud_queue_tests;
 
+// The cleanup-at-the-edges tests, same shape again.
+#[cfg(test)]
+#[path = "crud_cleanup_tests.rs"]
+mod crud_cleanup_tests;
+
 // The move-integrity tests, same shape again: outside `reorder::`.
 #[cfg(test)]
 #[path = "reorder_move_tests.rs"]
@@ -51,6 +59,9 @@ mod reorder_move_tests;
 #[cfg(test)]
 #[path = "external_lifecycle_tests.rs"]
 mod external_lifecycle_tests;
+#[cfg(test)]
+#[path = "external_toast_rearm_tests.rs"]
+mod external_toast_rearm_tests;
 
 // The hostile-import tests live beside `import.rs`'s own but outside the
 // `import::` module, so the `import::` filter keeps selecting only its own tests.

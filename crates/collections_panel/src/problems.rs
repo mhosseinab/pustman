@@ -389,3 +389,7 @@ mod dismiss_tests;
 #[cfg(test)]
 #[path = "problems_focus_tests.rs"]
 mod focus_tests;
+
+#[cfg(test)]
+#[path = "problems_alignment_tests.rs"]
+mod alignment_tests;
