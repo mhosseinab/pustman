@@ -88,6 +88,10 @@ const POPOVER_WIDTH_PX: f32 = 320.;
 /// The closing braces a completed `{{variable}}` placeholder carries.
 const CLOSE: &str = "}}";
 
+/// How many frames in a row the popover waits for a text area's caret bounds before it
+/// stops asking for another frame; the next edit or paint that has them shows it.
+const MAX_CARET_WAITS: u8 = 3;
+
 /// What a source found at the caret: the partial text it filters on and the byte range
 /// an accepted row replaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,6 +241,9 @@ pub struct VariableAutocomplete {
     accepted_text: Option<String>,
     /// A next-frame repaint is already asked for while the caret's bounds are stale.
     awaiting_caret: bool,
+    /// Next-frame repaints asked for in a row without the caret's bounds turning up;
+    /// capped so a text area that never reports them cannot repaint every frame.
+    caret_waits: u8,
     // Kept so the field's edits keep reaching us; dropping it would silently stop the
     // popover from following the caret.
     _input_subscription: Subscription,
@@ -283,6 +290,7 @@ impl VariableAutocomplete {
             scroll_handle: UniformListScrollHandle::new(),
             accepted_text: None,
             awaiting_caret: false,
+            caret_waits: 0,
             _input_subscription: subscription,
         }
     }
@@ -420,6 +428,7 @@ impl VariableAutocomplete {
 
     /// Close the popover and clear the selection with it.
     fn close(&mut self, cx: &mut Context<Self>) {
+        self.caret_waits = 0;
         self.completion = None;
         self.matches.clear();
         self.selected = 0;
@@ -486,10 +495,14 @@ impl VariableAutocomplete {
         // under the caret's line rather than somewhere else first.
         let caret = match &self.target {
             CompletionTarget::Area(area) => match area.read(cx).caret_bounds() {
-                Some(caret) => Some(caret),
+                Some(caret) => {
+                    self.caret_waits = 0;
+                    Some(caret)
+                }
                 None => {
-                    if !self.awaiting_caret {
+                    if !self.awaiting_caret && self.caret_waits < MAX_CARET_WAITS {
                         self.awaiting_caret = true;
+                        self.caret_waits += 1;
                         cx.on_next_frame(window, |this, _window, cx| {
                             this.awaiting_caret = false;
                             cx.notify();

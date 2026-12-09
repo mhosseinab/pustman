@@ -29,6 +29,10 @@ mod restore_tests;
 #[cfg(test)]
 #[path = "graphql_restore_round_trip_tests.rs"]
 mod restore_round_trip_tests;
+
+#[cfg(test)]
+#[path = "graphql_variables_shape_tests.rs"]
+mod variables_shape_tests;
 /// Everything one [`crate::HttpClient::send_graphql`] needs: [`crate::SendInput`] with the
 /// GraphQL request in place of the HTTP one it is sent as.
 pub struct GraphQlSendInput {
@@ -154,15 +158,56 @@ fn json_string(text: &str) -> String {
 /// placeholder is overwritten in place by `0` and spaces — the same byte length, so the
 /// reported line and column still point into the text as typed — which is a valid value
 /// outside a string and valid text inside one.
+///
+/// GraphQL takes the variables as one object (or `null`): any other JSON value is
+/// refused, unless the whole text is a single placeholder standing for the object.
 fn validate_variables(variables: &str) -> Result<(), GraphQlError> {
     let masked = mask_placeholders(variables);
     match serde_json::from_slice::<serde_json::Value>(masked.as_bytes()) {
-        Ok(_) => Ok(()),
+        Ok(serde_json::Value::Object(_) | serde_json::Value::Null) => Ok(()),
+        Ok(_) if is_one_placeholder(variables) => Ok(()),
+        Ok(value) => {
+            let start = variables.len() - variables.trim_start().len();
+            let before = &variables[..start];
+            let line = before.matches('\n').count() + 1;
+            let column = before
+                .rsplit('\n')
+                .next()
+                .map_or(0, |tail| tail.chars().count())
+                + 1;
+            Err(GraphQlError::InvalidVariables {
+                line,
+                column,
+                reason: format!("expected an object, found {}", json_kind(&value)),
+            })
+        }
         Err(error) => Err(GraphQlError::InvalidVariables {
             line: error.line(),
             column: error.column(),
             reason: reason_of(&error),
         }),
+    }
+}
+
+/// Whether `text`, trimmed, is exactly one `{{placeholder}}`.
+fn is_one_placeholder(text: &str) -> bool {
+    let trimmed = text.trim();
+    let offset = text.len() - text.trim_start().len();
+    matches!(
+        spans(text, &ScopeStack::new()).as_slice(),
+        [span] if span.range == (offset..offset + trimmed.len())
+    )
+}
+
+/// The JSON kind of `value`, with its article, for an error message.
+fn json_kind(value: &serde_json::Value) -> &'static str {
+    match value {
+        serde_json::Value::Null => "null",
+        serde_json::Value::Bool(_) => "a boolean",
+        serde_json::Value::Number(_) => "a number",
+        serde_json::Value::String(_) => "a string",
+        serde_json::Value::Array(_) => "an array",
+        serde_json::Value::Object(_) => "an object",
     }
 }
 

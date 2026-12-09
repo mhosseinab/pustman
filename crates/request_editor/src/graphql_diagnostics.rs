@@ -154,25 +154,14 @@ pub(crate) struct QueryDiagnostics {
 /// or — when it parses and `schema` is given — its errors against `schema`.
 ///
 /// `Decision:` each `{{variable}}` placeholder is validated as a same-length GraphQL
-/// variable reference `$___…` (a `{{x}}` is at least 4 bytes, and `$___` is a valid
-/// name). A variable reference is valid in value position, where placeholders belong,
-/// and stays a plain run of characters inside a string literal, so offsets keep
-/// matching the text. Any error still landing on a placeholder is dropped.
+/// variable reference ([`variables::as_graphql_variables`]), so offsets keep matching
+/// the text. Any error still landing on a placeholder is dropped.
 pub fn diagnose(schema: Option<&GraphQlSchema>, text: &str) -> Problems {
     let placeholders: Vec<Range<usize>> = variables::spans(text, &variables::ScopeStack::new())
         .into_iter()
         .map(|span| span.range)
         .collect();
-    let mut checked = String::with_capacity(text.len());
-    let mut cursor = 0;
-    for range in &placeholders {
-        checked.push_str(text.get(cursor..range.start).unwrap_or(""));
-        let length = range.end.saturating_sub(range.start);
-        checked.push('$');
-        checked.extend(std::iter::repeat_n('_', length.saturating_sub(1)));
-        cursor = range.end;
-    }
-    checked.push_str(text.get(cursor..).unwrap_or(""));
+    let checked = variables::as_graphql_variables(text);
     let syntax = graphql_assist::syntax_error(&checked);
     let syntax_paused = syntax.is_some();
     let found: Vec<Diagnostic> = match (syntax, schema) {
@@ -609,8 +598,18 @@ impl GraphQlEditor {
                 range
                     .filter_map(|index| {
                         let item = this.diagnostics.items.get(index)?;
+                        // Problems at the same offset are told apart by their order
+                        // there, not by their place in the whole list.
+                        let same_start = this
+                            .diagnostics
+                            .items
+                            .get(..index)?
+                            .iter()
+                            .filter(|other| other.range.start == item.range.start)
+                            .count();
                         Some(render_problem_row(
                             index,
+                            same_start,
                             count,
                             item,
                             current == Some(index),
@@ -784,8 +783,13 @@ fn problem_label(index: usize, count: usize, item: &QueryDiagnostic) -> SharedSt
 }
 
 /// One 22 px row of the expanded strip: "line:col" and the message on one line.
+///
+/// The row's id is its byte offset (and its order among problems at that offset), not
+/// its index: a refresh that adds or drops a problem above it keeps a focused row
+/// focused.
 fn render_problem_row(
     index: usize,
+    same_start: usize,
     count: usize,
     item: &QueryDiagnostic,
     current: bool,
@@ -796,7 +800,7 @@ fn render_problem_row(
     h_flex()
         .id(ElementId::Name(SharedString::from(format!(
             "graphql-problem-{}-{}",
-            item.range.start, index
+            item.range.start, same_start
         ))))
         .debug_selector(move || selector.clone())
         .focusable()

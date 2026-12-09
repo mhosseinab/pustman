@@ -202,7 +202,7 @@ impl Buffer {
     }
 
     /// The nearest char boundary at or before `offset`.
-    fn snap_left(&self, offset: usize) -> usize {
+    pub fn snap_left(&self, offset: usize) -> usize {
         let mut offset = offset.min(self.len());
         while offset > 0 && !self.is_char_boundary(offset) {
             offset -= 1;

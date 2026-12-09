@@ -791,32 +791,35 @@ fn save_active_request(_: &Save, cx: &mut App) {
                 let Ok(workspace) = root.downcast::<Workspace>() else {
                     return;
                 };
-                let editor = workspace.read_with(cx, |workspace, cx| {
-                    workspace
-                        .center_pane()
-                        .read(cx)
-                        .active_item()
-                        .map(|item| item.to_any_view())
+                let (editor, strip_focused) = workspace.read_with(cx, |workspace, cx| {
+                    let pane = workspace.center_pane().read(cx);
+                    (
+                        pane.active_item().map(|item| item.to_any_view()),
+                        pane.tab_strip_focused(window, cx),
+                    )
                 });
                 let Some(view) = editor else {
                     return;
                 };
                 // The active tab is not enough: the keystroke reaches this handler even
                 // while a dock panel, a modal or a picker has the keyboard, and only the
-                // request the user is working in may write its file behind them.
+                // request the user is working in — its editor, or the tab strip showing
+                // it — may write its file behind them.
                 if let Ok(editor) = view.clone().downcast::<RequestEditor>() {
-                    if editor
-                        .read(cx)
-                        .focus_handle(cx)
-                        .contains_focused(window, cx)
+                    if strip_focused
+                        || editor
+                            .read(cx)
+                            .focus_handle(cx)
+                            .contains_focused(window, cx)
                     {
                         editor.update(cx, |editor, cx| editor.save(window, cx));
                     }
                 } else if let Ok(editor) = view.downcast::<GraphQlEditor>()
-                    && editor
-                        .read(cx)
-                        .focus_handle(cx)
-                        .contains_focused(window, cx)
+                    && (strip_focused
+                        || editor
+                            .read(cx)
+                            .focus_handle(cx)
+                            .contains_focused(window, cx))
                 {
                     editor.update(cx, |editor, cx| editor.save(window, cx));
                 }
@@ -948,3 +951,7 @@ mod tests;
 #[cfg(test)]
 #[path = "save_literal_secret_tests.rs"]
 mod literal_secret_tests;
+
+#[cfg(test)]
+#[path = "save_tab_strip_tests.rs"]
+mod tab_strip_tests;

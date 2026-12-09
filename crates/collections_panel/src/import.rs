@@ -889,7 +889,7 @@ fn sanitize_name(name: &mut String, problems: &mut Vec<ImportProblem>) {
 /// A value that merely contains one still carries whatever literal text sits around it
 /// (`Bearer {{token}}` is a literal `Bearer ` plus a reference, and `{{` with no close is
 /// not a reference at all).
-fn literal(value: &str) -> bool {
+pub(crate) fn literal(value: &str) -> bool {
     !value.trim().is_empty() && !variables::is_single_reference(value)
 }
 
@@ -911,7 +911,7 @@ fn credential_problem(name: &str) -> ImportProblem {
 
 /// Whether the auth at one level carries a literal credential: the values of
 /// a mapped kind, and any non-template value a preserved kind holds.
-fn auth_carries_credential(auth: &Auth) -> bool {
+pub(crate) fn auth_carries_credential(auth: &Auth) -> bool {
     match auth {
         Auth::Basic { password, .. } => literal_opt(password),
         Auth::Bearer { token, .. } => literal_opt(token),
@@ -975,7 +975,7 @@ fn url_carries_credential(url: &str) -> bool {
 /// the typed path makes, walked over the raw JSON — a credential-named field or
 /// `{key, value}` pair (headers included) with a literal value, a URL string carrying
 /// one in its `user:pass@` or its query, and an auth object holding one.
-fn raw_carries_credential(value: &Value) -> bool {
+pub(crate) fn raw_carries_credential(value: &Value) -> bool {
     match value {
         Value::Object(object) => {
             let pair = object
@@ -1018,7 +1018,7 @@ pub(crate) fn extra_carries_credential(extra: &BTreeMap<String, Value>) -> bool 
 /// header, its URL's `user:pass@` or a query parameter named like one. One check for
 /// every typed request kind; the report names the request only and the value never
 /// leaves it (AGENTS.md › Security).
-fn carries_literal_credential<'a>(
+pub(crate) fn carries_literal_credential<'a>(
     auth: &Auth,
     url: &str,
     mut rows: impl Iterator<Item = &'a KeyValue>,

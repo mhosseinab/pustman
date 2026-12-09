@@ -46,4 +46,6 @@ pub use dynamic_values::DynamicValues;
 pub use resolve::{ResolveError, Resolved, resolve};
 pub use scope::{Binding, Scope, ScopeKind, ScopeStack};
 pub use spans::{SpanState, VariableSpan, spans};
-pub use template::{is_single_reference, is_unmaskable_reference, single_reference};
+pub use template::{
+    as_graphql_variables, is_single_reference, is_unmaskable_reference, single_reference,
+};
