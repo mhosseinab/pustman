@@ -556,7 +556,11 @@ impl RenderOnce for Button {
             .focus_visible(|style_refinement| {
                 style_refinement.border_color(cx.theme().colors().border_focused)
             })
-            .when_some(self.tab_index, |this, index| this.tab_index(index))
+            // `tab_index` also makes the element a tab stop, so a disabled button keeps
+            // its index off: it must stay out of the tab order.
+            .when_some(self.tab_index.filter(|_| !disabled), |this, index| {
+                this.tab_index(index)
+            })
             // A hidden tooltip — the control's own popover is open — attaches no
             // hover balloon at all, which is also what clears one already on screen.
             .map(|this| press.attach(this, &tooltip))
@@ -935,3 +939,7 @@ mod disabled_tests;
 #[cfg(test)]
 #[path = "button_toggle_tests.rs"]
 mod toggle_tests;
+
+#[cfg(test)]
+#[path = "button_disabled_tab_order_tests.rs"]
+mod disabled_tab_order_tests;
