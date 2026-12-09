@@ -930,6 +930,14 @@ async fn answer_digest_challenge(
     if response.status != 401 {
         return unanswered(sent, response, None);
     }
+    // The checks that refuse whatever the challenge says run first, so no hash of the
+    // password is computed for a challenge that is never answered.
+    if !response.redirects.is_empty() {
+        return unanswered(sent, response, Some(DigestRefusal::Redirected));
+    }
+    if !digest::body_is_replayable(&sent.body) {
+        return unanswered(sent, response, Some(DigestRefusal::BodyNotReplayable));
+    }
     let answer = match digest::answer(
         &response.headers,
         credentials,
@@ -939,12 +947,6 @@ async fn answer_digest_challenge(
         Ok(answer) => answer,
         Err(refusal) => return unanswered(sent, response, Some(refusal)),
     };
-    if !response.redirects.is_empty() {
-        return unanswered(sent, response, Some(DigestRefusal::Redirected));
-    }
-    if !digest::body_is_replayable(&sent.body) {
-        return unanswered(sent, response, Some(DigestRefusal::BodyNotReplayable));
-    }
     for secret in [answer.authorization.clone(), answer.response] {
         if !secrets_used.insert(secret) {
             // Counted in `refused_count`, which the caller reporting the send warns about.
@@ -989,3 +991,7 @@ mod obtain_tests;
 #[cfg(test)]
 #[path = "client_workspace_key_tests.rs"]
 mod workspace_key_tests;
+
+#[cfg(test)]
+#[path = "digest_refusal_order_tests.rs"]
+mod digest_refusal_order_tests;
