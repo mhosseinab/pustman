@@ -34,9 +34,15 @@ pub fn export_text(entries: &[ConsoleEntry], secrets: &SecretValues) -> String {
 /// entry has them (a warning carries neither).
 fn export_entry(entry: &ConsoleEntry, secrets: &SecretValues) -> String {
     let mut block = summary_line(entry, secrets);
+    // A notice's message rides in the response slot but is no response the wire sent.
+    let response_label = if entry.notice().is_some() {
+        "notice"
+    } else {
+        "response"
+    };
     for (label, raw) in [
         ("request", &entry.raw_request),
-        ("response", &entry.raw_response),
+        (response_label, &entry.raw_response),
     ] {
         if raw.is_empty() {
             continue;
@@ -178,3 +184,7 @@ pub(crate) fn split_header_line(line: &str) -> Option<(String, String)> {
 #[cfg(test)]
 #[path = "export_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "export_notice_tests.rs"]
+mod notice_tests;
