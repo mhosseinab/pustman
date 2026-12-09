@@ -1076,9 +1076,14 @@ impl GitPanel {
                             BranchChoice::Create(name) => backend.create_branch(root, name),
                         },
                     );
-                    if !this.is_running() {
+                    let started = this
+                        .running
+                        .as_ref()
+                        .is_some_and(|(command, _)| *command == Command::SwitchBranch);
+                    if !started {
                         // Another command holds the repository: the choice did not run,
-                        // so the menu says why and takes input again.
+                        // so the menu says why and takes input again. `is_running` alone
+                        // cannot tell, since the blocking command is itself running.
                         menu.update(cx, |menu, cx| {
                             menu.set_error(
                                 Some(SharedString::new_static("Another git command is running")),
@@ -1887,3 +1892,7 @@ mod remote_listing_tests;
 #[cfg(test)]
 #[path = "panel_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "panel_commit_button_tests.rs"]
+mod commit_button_tests;

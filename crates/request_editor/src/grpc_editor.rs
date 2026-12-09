@@ -2367,3 +2367,7 @@ mod example_confirm_tests;
 #[cfg(test)]
 #[path = "grpc_message_hint_tests.rs"]
 mod message_hint_tests;
+
+#[cfg(test)]
+#[path = "grpc_invoke_triggers_tests.rs"]
+mod invoke_triggers_tests;

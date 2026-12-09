@@ -847,3 +847,7 @@ fn render_problem_row(
         )
         .into_any_element()
 }
+
+#[cfg(test)]
+#[path = "graphql_diagnostics_timing_tests.rs"]
+mod timing_tests;

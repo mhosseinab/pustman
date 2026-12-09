@@ -846,3 +846,7 @@ mod tab_close_tests;
 #[cfg(test)]
 #[path = "send_auth_warning_tests.rs"]
 mod auth_warning_tests;
+
+#[cfg(test)]
+#[path = "send_clear_save_tests.rs"]
+mod clear_save_tests;
