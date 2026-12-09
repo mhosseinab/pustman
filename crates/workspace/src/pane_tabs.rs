@@ -79,7 +79,14 @@ impl Pane {
         if !tab.handle.request_close(window, cx) {
             return;
         }
+        let closing_active = self.active_id == Some(entity_id);
+        let had_focus = self.focus_handle.contains_focused(window, cx);
         self.close_tab(entity_id, cx);
+        // The closed tab's fields are no longer drawn: focus left inside them would take
+        // no keys. The pane holds it instead, so the shell's shortcuts keep working.
+        if closing_active && had_focus {
+            window.focus(&self.focus_handle, cx);
+        }
     }
 
     /// Close the tab of `entity_id`: a pinned tab survives (Decision), and an active tab
@@ -361,3 +368,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pane_tabs_unique_tests.rs"]
 mod unique_tests;
+
+#[cfg(test)]
+#[path = "pane_close_focus_tests.rs"]
+mod close_focus_tests;
