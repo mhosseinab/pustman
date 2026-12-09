@@ -1010,3 +1010,7 @@ mod workspace_key_tests;
 #[cfg(test)]
 #[path = "digest_refusal_order_tests.rs"]
 mod digest_refusal_order_tests;
+
+#[cfg(test)]
+#[path = "digest_graphql_stale_tests.rs"]
+mod digest_graphql_stale_tests;
