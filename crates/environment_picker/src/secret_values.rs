@@ -229,6 +229,8 @@ impl fmt::Debug for SecretChange {
 pub struct AppliedChange {
     key: SecretKey,
     previous: Option<SecretValue>,
+    /// What this save left under `key`: the value it set, or `None` for a removal.
+    written: Option<SecretValue>,
 }
 
 impl AppliedChange {
@@ -246,9 +248,14 @@ impl AppliedChange {
             Err(error) => return Err(error),
         };
         change.apply(store)?;
+        let written = match change {
+            SecretChange::Set { value, .. } => Some(value.clone()),
+            SecretChange::Remove { .. } => None,
+        };
         Ok(Self {
             key: change.key().clone(),
             previous,
+            written,
         })
     }
 
@@ -256,15 +263,33 @@ impl AppliedChange {
     pub fn key(&self) -> &SecretKey {
         &self.key
     }
+
+    /// Whether the entry now provably holds something other than what this save left.
+    /// A re-read that fails proves nothing, so the restore goes ahead as before.
+    fn overwritten_since(&self, store: &Arc<dyn SecretStore>) -> bool {
+        match (store.get(&self.key), &self.written) {
+            (Ok(current), Some(written)) => current.expose() != written.expose(),
+            (Ok(_), None) => true,
+            (Err(SecretError::NotFound { .. }), Some(_)) => true,
+            (Err(_), _) => false,
+        }
+    }
 }
 
 /// Put every applied change back the way it was (module docs): the value it replaced, or
 /// the entry's absence when there was none. Returns the keys whose previous value could
 /// not be restored — the ones a failure message names as "may now hold the new value",
 /// never with a value.
+///
+/// An entry another window's save has changed since this save wrote it is left alone:
+/// restoring the older value would overwrite that save. The keychain has no
+/// compare-and-swap, so this only narrows the window to the re-read and the restore.
 pub fn rollback(store: &Arc<dyn SecretStore>, applied: &[AppliedChange]) -> Vec<SecretKey> {
     let mut unrestored = Vec::new();
     for change in applied.iter().rev() {
+        if change.overwritten_since(store) {
+            continue;
+        }
         let restored = match &change.previous {
             Some(value) => store.set(&change.key, value),
             None => store.delete(&change.key),
@@ -303,3 +328,7 @@ mod flip_tests;
 #[cfg(test)]
 #[path = "secret_values_rollback_delete_tests.rs"]
 mod rollback_delete_tests;
+
+#[cfg(test)]
+#[path = "secret_values_rollback_race_tests.rs"]
+mod rollback_race_tests;
