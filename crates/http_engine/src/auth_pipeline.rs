@@ -12,9 +12,11 @@
 //! is replaced. Turn on [`AwsSigV4Auth::unsigned_payload`] to send
 //! `UNSIGNED-PAYLOAD`; it is also what a file or form-data body needs.
 //!
-//! Redirects: a signature or a token never follows one. The transport carries
-//! `Authorization` across a hop only when `keep_authorization` is on, so both kinds turn it
-//! off for their send — a SigV4 signature is only valid for the URL it signed anyway. A JWT
+//! Redirects: the transport carries `Authorization` across a hop only when
+//! `keep_authorization` is on, so every kind here turns it off for its send. The other
+//! headers an auth adds (SigV4's `X-Amz-*` and `x-amz-content-sha256`, an API key's) are
+//! recorded in `ResolvedRequest::auth_header_names` by `request_auth`, and the transport
+//! drops them on a hop to another origin; a same-origin hop keeps them. A JWT
 //! sent as a query parameter does not follow either: a hop goes to the `Location` URL,
 //! which carries only the query the server wrote.
 //!
@@ -198,7 +200,8 @@ const OAUTH1_KIND: &str = "OAuth 1.0";
 
 /// Sign `resolved` with OAuth 1.0 at `now`, the auth's fields resolved through
 /// `resolve`. The signature, the header value and both secrets are pushed to
-/// `wire_secrets`. Like a SigV4 signature, an OAuth 1.0 one never follows a redirect.
+/// `wire_secrets`. In `Authorization` the signature follows no redirect (`keep_authorization`
+/// is turned off); see the module notes for the transport's cross-origin rule.
 pub fn apply_oauth1(
     resolved: &mut ResolvedRequest,
     auth: &OAuth1Auth,

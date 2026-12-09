@@ -310,6 +310,7 @@ async fn execute(
     let mut headers = request.headers;
     let auto_headers = request.auto_headers;
     let mut body = request.body;
+    let auth_header_names = request.auth_header_names;
     let mut chain: Vec<RedirectHop> = Vec::new();
 
     // Cookies are a per-send choice (REQ-HTTP-09 `disable_cookie_jar`): no jar lookup,
@@ -391,6 +392,16 @@ async fn execute(
         // A hop is a new request: its headers are filtered against its own URL before
         // it goes out.
         headers = headers_for_redirect(headers, &url, &location, settings.keep_authorization);
+        // The auth's other headers (SigV4's `X-Amz-*`, an API key's) carry a credential
+        // too: they stop at a new origin's door like the cookies do. `keep_authorization`
+        // covers only `Authorization`.
+        if url.origin() != location.origin() {
+            headers.retain(|header| {
+                !auth_header_names
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&header.name))
+            });
+        }
         url = location;
     }
 }
@@ -1143,3 +1154,7 @@ mod tls_reason_platform_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_forget_tests.rs"]
 mod forget_tests;
+
+#[cfg(test)]
+#[path = "reqwest_transport_auth_redirect_tests.rs"]
+mod auth_redirect_tests;

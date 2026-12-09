@@ -281,6 +281,11 @@ pub struct ResolvedRequest {
     pub auto_headers: Vec<Header>,
     pub body: RequestBody,
     pub settings: SendSettings,
+    /// The names of the headers the auth put on the request (`request_auth`), other than
+    /// `Authorization`: SigV4's `X-Amz-*`, an API key's header and the like. They carry a
+    /// credential like `Authorization` does, so a redirect hop to another origin drops
+    /// them (`reqwest_transport`).
+    pub auth_header_names: Vec<String>,
 }
 
 impl ResolvedRequest {
@@ -308,6 +313,7 @@ impl ResolvedRequest {
             auto_headers: Vec::new(),
             body,
             settings,
+            auth_header_names: Vec::new(),
         })
     }
 }
@@ -325,6 +331,7 @@ impl fmt::Debug for ResolvedRequest {
             .field("auto_headers", &self.auto_headers)
             .field("body", &BodyForDebug(&self.body))
             .field("settings", &self.settings)
+            .field("auth_header_names", &self.auth_header_names)
             .finish()
     }
 }

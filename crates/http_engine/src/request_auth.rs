@@ -83,6 +83,37 @@ pub(crate) fn apply_auth_at(
     now: SystemTime,
     wire_secrets: &mut Vec<String>,
 ) -> AppliedAuth {
+    let before = resolved.headers.clone();
+    let applied = apply_effective_auth(resolved, own, ancestors, resolve, now, wire_secrets);
+    record_auth_header_names(resolved, &before);
+    applied
+}
+
+/// Note in `resolved.auth_header_names` every header the auth added or rewrote, found by
+/// comparing against the headers it had `before`. A diff rather than bookkeeping at each
+/// `set_header` call, so a signer that writes its headers itself (SigV4, OAuth 1.0) is
+/// covered too. `Authorization` is left out: `keep_authorization` rules it.
+fn record_auth_header_names(resolved: &mut ResolvedRequest, before: &[Header]) {
+    for header in &resolved.headers {
+        let added = !before.contains(header);
+        let known = resolved
+            .auth_header_names
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&header.name));
+        if added && !known && !header.name.eq_ignore_ascii_case("authorization") {
+            resolved.auth_header_names.push(header.name.clone());
+        }
+    }
+}
+
+fn apply_effective_auth(
+    resolved: &mut ResolvedRequest,
+    own: &Auth,
+    ancestors: &[&Auth],
+    resolve: impl Fn(&str) -> String,
+    now: SystemTime,
+    wire_secrets: &mut Vec<String>,
+) -> AppliedAuth {
     let chain: Vec<&Auth> = std::iter::once(own)
         .chain(ancestors.iter().copied())
         .collect();
