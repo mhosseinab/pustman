@@ -31,6 +31,10 @@ mod variable_tests;
 #[path = "graphql_builder_selection_set_tests.rs"]
 mod selection_set_tests;
 
+#[cfg(test)]
+#[path = "graphql_builder_operations_tests.rs"]
+mod operations_tests;
+
 /// The root operation type a path starts from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RootKind {
