@@ -23,7 +23,7 @@
 //! and a dedicated action would need one this module avoids adding.
 
 use api_model::{HttpRequest, parse_curl, to_curl};
-use gpui::{App, ClipboardItem, Context, Window};
+use gpui::{App, ClipboardItem, Context, Focusable, Window};
 use pustman_actions::request;
 use text_input::input::Paste;
 use ui::prelude::*;
@@ -52,6 +52,17 @@ impl RequestEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The URL row also holds the custom method field, where a command is only text.
+        let url_focused = self
+            .url_bar
+            .read(cx)
+            .url_input()
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx);
+        if !url_focused {
+            return;
+        }
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             return;
         };
@@ -197,3 +208,7 @@ mod replace_request_fields_tests;
 #[cfg(test)]
 #[path = "curl_paste_tls_offer_tests.rs"]
 mod tls_offer_tests;
+
+#[cfg(test)]
+#[path = "curl_paste_custom_method_tests.rs"]
+mod custom_method_tests;
