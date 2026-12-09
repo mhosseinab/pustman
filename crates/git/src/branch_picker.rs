@@ -187,6 +187,10 @@ pub(crate) struct BranchPicker {
     current: Option<String>,
     entries: Vec<BranchEntry>,
     rows: Arc<Vec<DisplayRow>>,
+    /// Each drawn row's element id, built with the rows rather than every frame.
+    row_ids: Arc<Vec<ElementId>>,
+    /// Each entry's click-target id, by entry index; built with the rows.
+    click_ids: Arc<Vec<ElementId>>,
     selected: usize,
     /// git's message for the last failed switch, shown under the list.
     error: Option<SharedString>,
@@ -230,6 +234,8 @@ impl BranchPicker {
             current,
             entries: Vec::new(),
             rows: Arc::new(Vec::new()),
+            row_ids: Arc::new(Vec::new()),
+            click_ids: Arc::new(Vec::new()),
             selected: 0,
             error: None,
             busy: false,
@@ -280,6 +286,25 @@ impl BranchPicker {
             }
             rows.push(DisplayRow::Entry(index));
         }
+        let entry_ids: Vec<ElementId> = self.entries.iter().map(BranchEntry::key).collect();
+        self.row_ids = Arc::new(
+            rows.iter()
+                .map(|row| match row {
+                    DisplayRow::Entry(entry) => entry_ids
+                        .get(*entry)
+                        .cloned()
+                        .unwrap_or_else(|| ElementId::from("git-branch-row")),
+                    DisplayRow::RemoteLabel => ElementId::from("git-branch-remote-label"),
+                    DisplayRow::LocalLabel => ElementId::from("git-branch-local-label"),
+                })
+                .collect(),
+        );
+        self.click_ids = Arc::new(
+            entry_ids
+                .iter()
+                .map(|id| ElementId::Name(format!("git-branch-click-{id}").into()))
+                .collect(),
+        );
         self.rows = Arc::new(rows);
         self.selected = initial_selection(&self.entries, &text);
         let row = self
@@ -323,7 +348,14 @@ impl BranchPicker {
             .iter()
             .position(|row| *row == DisplayRow::Entry(self.selected))
         {
-            self.scroll_handle.scroll_to_item(row, ScrollStrategy::Top);
+            // Scroll only as far as needed to show the row; wrapping to the first entry
+            // scrolls to the very top, so its section label shows with it.
+            if self.selected == 0 {
+                self.scroll_handle.scroll_to_item(0, ScrollStrategy::Top);
+            } else {
+                self.scroll_handle
+                    .scroll_to_item(row, ScrollStrategy::Nearest);
+            }
         }
         cx.notify();
     }
@@ -435,8 +467,8 @@ impl BranchPicker {
             .gap(DynamicSpacing::Base04.rems(cx))
             .rounded_sm()
             .cursor_pointer()
+            // The pointer moves the selection (below), so one highlight serves both.
             .when(selected, |row| row.bg(colors.element_selected))
-            .hover(|row| row.bg(colors.ghost_element_hover))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .child(
                 // The check column (board 83:1596): the checked-out branch's mark, the
@@ -476,22 +508,18 @@ impl Render for BranchPicker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors();
         let rows = Arc::clone(&self.rows);
-        let row_keys = Arc::clone(&self.rows);
-        let entry_keys: Arc<Vec<ElementId>> =
-            Arc::new(self.entries.iter().map(BranchEntry::key).collect());
-        let click_keys = Arc::clone(&entry_keys);
+        let row_ids = Arc::clone(&self.row_ids);
+        let click_ids = Arc::clone(&self.click_ids);
         let row_count = rows.len();
         let visible = row_count.clamp(1, MAX_VISIBLE_ROWS);
         let list = VirtualList::new(
             ElementId::from(&self.focus_handle),
             row_count,
-            move |index| match row_keys.get(index) {
-                Some(DisplayRow::Entry(entry)) => entry_keys
-                    .get(*entry)
+            move |index| {
+                row_ids
+                    .get(index)
                     .cloned()
-                    .unwrap_or_else(|| ElementId::from("git-branch-row")),
-                Some(DisplayRow::RemoteLabel) => ElementId::from("git-branch-remote-label"),
-                _ => ElementId::from("git-branch-local-label"),
+                    .unwrap_or_else(|| ElementId::from("git-branch-row"))
             },
             cx.processor(move |this, index: usize, _window, cx| {
                 let Some(row) = rows.get(index).copied() else {
@@ -500,17 +528,19 @@ impl Render for BranchPicker {
                 let element = this.render_row(row, cx);
                 match row {
                     DisplayRow::Entry(entry) => div()
-                        .id(ElementId::Name(
-                            format!(
-                                "git-branch-click-{}",
-                                click_keys
-                                    .get(entry)
-                                    .map(ToString::to_string)
-                                    .unwrap_or_default()
-                            )
-                            .into(),
-                        ))
+                        .id(click_ids
+                            .get(entry)
+                            .cloned()
+                            .unwrap_or_else(|| ElementId::from("git-branch-click")))
                         .w_full()
+                        // Hovering a row selects it, so the highlighted row is always
+                        // the one Enter acts on.
+                        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                            if *hovered && this.selected != entry {
+                                this.selected = entry;
+                                cx.notify();
+                            }
+                        }))
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.selected = entry;
                             this.confirm(window, cx);
