@@ -65,12 +65,21 @@ use crate::recent_workspaces::{decode_recent_path, encode_recent_path};
 #[path = "workspace_open_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "workspace_open_prune_tests.rs"]
+mod prune_tests;
+
 /// The one message a recent-list failure shows. `storage`'s error text can quote the row
 /// it failed on and never reaches the user or a log (the rule [`crate::Restore`] follows).
 const RECENT_FAILURE_MESSAGE: &str = "The workspace could not be added to the recent list";
 /// One message per recent-list failure is all that reaches the user; see
 /// [`RECENT_FAILURE_MESSAGE`].
 const RECENT_READ_FAILURE_MESSAGE: &str = "The recent workspaces could not be read";
+
+/// Shown once when the launch reopen found recent workspace folders that no longer exist:
+/// they are dropped from the list, so the next launch does not warn about them again.
+const RECENT_PRUNED_MESSAGE: &str =
+    "A recent workspace folder no longer exists and was removed from the recent list";
 
 /// The workspace's own file (PRD §6.1) — named here because the create claims it
 /// exclusively (see [`create_workspace`]).
@@ -358,12 +367,18 @@ impl WorkspaceOpen {
             return;
         };
         self.opening = Some(cx.spawn(async move |this, cx| {
-            let outcome = cx
+            let (outcome, pruned) = cx
                 .background_executor()
                 .spawn(async move { reopen_off_foreground(store) })
                 .await;
             // The window closed before its workspace reopened.
-            this.update(cx, |opener, cx| opener.land(outcome, cx)).ok();
+            this.update(cx, |opener, cx| {
+                if pruned {
+                    opener.report(RECENT_PRUNED_MESSAGE, Severity::Info, cx);
+                }
+                opener.land(outcome, cx);
+            })
+            .ok();
         }));
     }
 
@@ -730,26 +745,49 @@ fn create_off_foreground(
 /// The launch reopen's disk and database work, off the foreground thread (AGENTS.md ›
 /// async). A missing folder is a warning, not an error: the window still opens, and the
 /// user can pick another workspace.
-fn reopen_off_foreground(store: Arc<Mutex<LocalStore>>) -> Outcome {
-    let root = match read_most_recent(&store) {
-        Ok(Some(root)) => root,
-        Ok(None) => return Outcome::Nothing,
+fn reopen_off_foreground(store: Arc<Mutex<LocalStore>>) -> (Outcome, bool) {
+    let recents = match read_recents(&store) {
+        Ok(recents) => recents,
         Err(RecentError) => {
-            return Outcome::Failed {
+            let outcome = Outcome::Failed {
                 message: RECENT_READ_FAILURE_MESSAGE.to_owned(),
                 level: Severity::Warning,
             };
+            return (outcome, false);
         }
     };
-    match open_workspace(&root) {
-        Ok(workspace) => Outcome::Landed {
-            recorded: record_recent(&root, Some(store.as_ref())),
-            workspace,
-        },
-        Err(error) => Outcome::Failed {
-            message: format!("The last workspace could not be reopened — {error}"),
-            level: Severity::Warning,
-        },
+    let mut pruned = false;
+    for (stored_path, root) in recents {
+        // A folder that is gone is forgotten and the next recent one is tried, so a
+        // deleted workspace does not warn on every launch. Any other failure (a folder
+        // that is there but unreadable, a broken workspace file) is reported as before:
+        // the folder may come back.
+        if std::fs::metadata(&root).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            pruned |= forget_recent(&stored_path, &store);
+            continue;
+        }
+        let outcome = match open_workspace(&root) {
+            Ok(workspace) => Outcome::Landed {
+                recorded: record_recent(&root, Some(store.as_ref())),
+                workspace,
+            },
+            Err(error) => Outcome::Failed {
+                message: format!("The last workspace could not be reopened — {error}"),
+                level: Severity::Warning,
+            },
+        };
+        return (outcome, pruned);
+    }
+    (Outcome::Nothing, pruned)
+}
+
+/// Drop one recent entry by its stored path; whether the row is gone. A failed delete
+/// is not worth a message of its own: the entry is tried, and skipped, again next launch.
+fn forget_recent(stored_path: &str, store: &Mutex<LocalStore>) -> bool {
+    match store.lock() {
+        Ok(store) => store.recent_workspaces().delete(stored_path).is_ok(),
+        Err(_poisoned) => false,
     }
 }
 
@@ -772,14 +810,18 @@ fn record_recent(root: &Path, store: Option<&Mutex<LocalStore>>) -> bool {
     }
 }
 
-/// The workspace folder to reopen at launch: the most recently recorded one (REQ-WSP-05).
-fn read_most_recent(store: &Mutex<LocalStore>) -> Result<Option<PathBuf>, RecentError> {
+/// The recorded workspaces, most recent first (REQ-WSP-05): each stored path with the
+/// folder it names.
+fn read_recents(store: &Mutex<LocalStore>) -> Result<Vec<(String, PathBuf)>, RecentError> {
     let store = store.lock().map_err(|_poisoned| RecentError)?;
     let recents = store.recent_workspaces().list().map_err(|_| RecentError)?;
     Ok(recents
         .into_iter()
-        .next()
-        .map(|recent| decode_recent_path(&recent.path)))
+        .map(|recent| {
+            let root = decode_recent_path(&recent.path);
+            (recent.path, root)
+        })
+        .collect())
 }
 
 /// The name a created workspace takes: its folder's name (the module docs).

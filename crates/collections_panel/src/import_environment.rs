@@ -50,6 +50,14 @@
 //! entries this run wrote, previous values restored — and says so (module docs below:
 //! nothing is swallowed).
 //!
+//! The one gap is a crash or power loss between the keychain writes and the file write:
+//! no rollback runs, and the entries stay behind. An environment's entries sit under its
+//! freshly minted scope id, which no file names, so nothing ever reads them; they can
+//! only be removed from the OS keychain by hand. A globals entry sits under the globals'
+//! scope id, so a global secret later declared with the same key resolves to the
+//! imported value — the value the user imported, never anyone else's. No sweep cleans
+//! either up: `SecretStore` cannot list entries, so there is nothing to compare against.
+//!
 //! Keychain entries are written under the same installation key the app reads them back
 //! with: `pustman::scope_wiring::workspace_key`'s key is installed in
 //! [`EnvEditorInputs`], and this write and the app's reads compose through the one
@@ -150,6 +158,10 @@ mod tests;
 #[cfg(test)]
 #[path = "import_environment_routing_tests.rs"]
 mod routing_tests;
+
+#[cfg(test)]
+#[path = "import_environment_note_tests.rs"]
+mod note_tests;
 
 /// The directory environments live in (REQ-WSP-01) — the one `workspace_store` reads
 /// `*.environment.json` out of.
@@ -974,7 +986,13 @@ fn success_message(
         let named = problems
             .iter()
             .take(MAX_NOTES_IN_MESSAGE)
-            .map(|problem| format!("{} — {}", toast_name(&problem.path), problem.detail))
+            .map(|problem| {
+                format!(
+                    "{} — {}",
+                    toast_name(&problem.path),
+                    one_line(&problem.detail)
+                )
+            })
             .collect::<Vec<_>>()
             .join("; ");
         let more = problems.len().saturating_sub(MAX_NOTES_IN_MESSAGE);
@@ -1005,11 +1023,10 @@ fn capped_names(names: &[String]) -> String {
     }
 }
 
-/// The name as the toast shows it: control characters become spaces and a long
-/// name is truncated — a name is untrusted file text and a message is one line.
-fn toast_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
+/// `text` with its control characters as spaces: a note's detail can quote file text,
+/// and a toast is one line.
+fn one_line(text: &str) -> String {
+    text.chars()
         .map(|character| {
             if character.is_control() {
                 ' '
@@ -1017,7 +1034,13 @@ fn toast_name(name: &str) -> String {
                 character
             }
         })
-        .collect();
+        .collect()
+}
+
+/// The name as the toast shows it: control characters become spaces and a long
+/// name is truncated — a name is untrusted file text and a message is one line.
+fn toast_name(name: &str) -> String {
+    let cleaned = one_line(name);
     if cleaned.chars().count() > MAX_TOAST_NAME_CHARS {
         let mut truncated: String = cleaned.chars().take(MAX_TOAST_NAME_CHARS).collect();
         truncated.push('…');
