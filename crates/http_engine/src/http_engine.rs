@@ -180,3 +180,7 @@ pub use auth_pipeline::apply_oauth1;
 
 /// The GraphQL query builder's selection model: ticking schema paths into the query.
 pub mod graphql_builder;
+
+#[cfg(test)]
+#[path = "client_identity_redirect_tests.rs"]
+mod client_identity_redirect_tests;
