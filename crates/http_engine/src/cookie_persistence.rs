@@ -55,8 +55,8 @@ pub fn load_jar(
 ///
 /// The jar is snapshotted into owned rows on the caller's thread (cheap, no IO) so the
 /// task owns everything it needs; every SQLite call runs inside the task (ADR-0002).
-/// `storage` has no transaction API, so a save is not atomic: a task interrupted
-/// halfway can leave the table partially replaced until the next save.
+/// The replace runs in one SQLite transaction, so a failed save leaves the previous
+/// rows whole.
 pub fn save_jar(
     executor: &BackgroundExecutor,
     store: Arc<Mutex<LocalStore>>,
@@ -153,8 +153,8 @@ fn load_from_store(store: &Mutex<LocalStore>, workspace_id: &str) -> anyhow::Res
     Ok(CookieJar::from_store(store))
 }
 
-/// Replaces the workspace's rows with `rows`, touching no other workspace: rows whose
-/// cookie is gone are deleted, the rest are inserted.
+/// Replaces the workspace's rows with `rows` in one transaction, touching no other
+/// workspace.
 fn save_to_store(
     store: &Mutex<LocalStore>,
     workspace_id: &str,
@@ -176,21 +176,9 @@ fn write_rows(store: &LocalStore, workspace_id: &str, rows: &[CookieRow]) -> any
     if stored == rows {
         return Ok(());
     }
-    let kept: std::collections::HashSet<(&str, &str, &str)> = rows
-        .iter()
-        .map(|row| (row.domain.as_str(), row.path.as_str(), row.name.as_str()))
-        .collect();
-    for row in &stored {
-        if !kept.contains(&(row.domain.as_str(), row.path.as_str(), row.name.as_str())) {
-            repository
-                .delete(workspace_id, &row.domain, &row.path, &row.name)
-                .map_err(write_failure)?;
-        }
-    }
-    for row in rows {
-        repository.insert(row).map_err(write_failure)?;
-    }
-    Ok(())
+    repository
+        .replace_all(workspace_id, rows)
+        .map_err(write_failure)
 }
 
 /// The store handle: a poisoned lock is an error, never a panic. The lock is only ever

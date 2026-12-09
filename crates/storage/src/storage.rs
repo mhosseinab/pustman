@@ -750,6 +750,33 @@ impl CookiesRepo<'_> {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// Replaces every cookie of one workspace with `cookies`, in one transaction: a
+    /// failure part-way leaves the previous rows in place, never half of each.
+    pub fn replace_all(&self, workspace_id: &str, cookies: &[Cookie]) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM cookies WHERE workspace_id = ?1",
+            params![workspace_id],
+        )?;
+        CookiesRepo {
+            connection: &transaction,
+        }
+        .insert_each(workspace_id, cookies)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn insert_each(&self, workspace_id: &str, cookies: &[Cookie]) -> Result<()> {
+        for cookie in cookies {
+            // Only this workspace's rows are replaced: a row naming another workspace
+            // is written under this one rather than touching that workspace.
+            let mut cookie = cookie.clone();
+            workspace_id.clone_into(&mut cookie.workspace_id);
+            self.insert(&cookie)?;
+        }
+        Ok(())
+    }
+
     /// Deletes one cookie.
     pub fn delete(&self, workspace_id: &str, domain: &str, path: &str, name: &str) -> Result<()> {
         self.connection.execute(
@@ -957,6 +984,10 @@ fn history_entry_from_row(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
 #[cfg(test)]
 #[path = "storage_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cookies_replace_tests.rs"]
+mod cookies_replace_tests;
 
 #[cfg(test)]
 #[path = "schema_objects_tests.rs"]
