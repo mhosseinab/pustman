@@ -43,6 +43,9 @@ pub enum OAuth1Error {
     UnsupportedMethod,
     /// A body hash was asked for, but the body is a file or form-data.
     BodyNotHashable,
+    /// The URL or the form body already carries `oauth_*` parameters: they would be
+    /// signed as ordinary ones and then sent a second time beside the auth's own.
+    ExistingOAuthParams,
 }
 
 /// The per-send values that keep a signature from being replayed (RFC 5849 §3.3).
@@ -129,6 +132,14 @@ pub fn sign(
         return Err(OAuth1Error::MissingField("consumer key"));
     }
     let form_body = form_body(request);
+    let is_oauth = |name: &str| name.starts_with("oauth_");
+    let in_query = request.url.query_pairs().any(|(name, _)| is_oauth(&name));
+    let in_body = form_body.as_deref().is_some_and(|body| {
+        form_urlencoded::parse(body.as_bytes()).any(|(name, _)| is_oauth(&name))
+    });
+    if in_query || in_body {
+        return Err(OAuth1Error::ExistingOAuthParams);
+    }
 
     let mut oauth_params = vec![
         ("oauth_consumer_key", auth.consumer_key.clone()),
@@ -313,3 +324,7 @@ pub fn encode(value: &str) -> String {
 #[cfg(test)]
 #[path = "oauth1_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "oauth1_existing_params_tests.rs"]
+mod existing_params_tests;

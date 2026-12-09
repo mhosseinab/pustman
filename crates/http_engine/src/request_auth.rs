@@ -154,6 +154,13 @@ fn apply_effective_auth(
             {
                 return incomplete;
             }
+            // RFC 7617 §2: the user-id cannot contain a colon — the server splits the
+            // credential at the first one, so it would read another username.
+            if username.contains(':') {
+                return AppliedAuth::Unsupported {
+                    kind: "Basic auth with a colon in the username".to_string(),
+                };
+            }
             set_header(
                 resolved,
                 "Authorization",
@@ -200,13 +207,40 @@ fn apply_effective_auth(
             // A missing placement is the header, Postman's default for an API key.
             match location.unwrap_or(ApiKeyLocation::Header) {
                 ApiKeyLocation::Header => set_header(resolved, &name, value),
-                ApiKeyLocation::Query => {
-                    resolved.url.query_pairs_mut().append_pair(&name, &value);
-                }
+                // A pair of the same name already in the URL is replaced, as the
+                // header placement replaces its header: `api_key=old&api_key=new`
+                // leaves the server to pick one.
+                ApiKeyLocation::Query => replace_query_pair(&mut resolved.url, &name, &value),
             }
             AppliedAuth::Applied
         }
     }
+}
+
+/// Set `name=value` in `url`'s query: every pair already named `name` goes, the other
+/// pairs keep their order and their encoding, and the new pair goes last.
+fn replace_query_pair(url: &mut url::Url, name: &str, value: &str) {
+    let kept: Vec<&str> = url
+        .query()
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .filter(|pair| {
+            let key = pair.split('=').next().unwrap_or_default();
+            url::form_urlencoded::parse(key.as_bytes())
+                .next()
+                .is_none_or(|(decoded, _)| decoded != name)
+        })
+        .collect();
+    let mut query = kept.join("&");
+    let appended: String = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair(name, value)
+        .finish();
+    if !query.is_empty() {
+        query.push('&');
+    }
+    query.push_str(&appended);
+    url.set_query(Some(&query));
 }
 
 /// One auth field, resolved: an absent field is an empty value, and only present text
@@ -271,3 +305,7 @@ mod whitespace_tests;
 #[cfg(test)]
 #[path = "request_auth_precedence_tests.rs"]
 mod precedence_tests;
+
+#[cfg(test)]
+#[path = "request_auth_placement_tests.rs"]
+mod placement_tests;
