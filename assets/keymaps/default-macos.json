@@ -20,6 +20,7 @@
       "cmd-t": "workspace::NewTab",
       "cmd-w": "workspace::CloseTab",
       "cmd-shift-w": "window::CloseWindow",
+      "cmd-alt-o": "workspace::OpenRecent",
       "cmd-tab": "workspace::NextTab",
       "cmd-shift-tab": "workspace::PreviousTab",
       "cmd-alt-c": "workspace::ToggleConsole",
