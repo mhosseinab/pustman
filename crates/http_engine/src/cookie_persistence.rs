@@ -88,8 +88,7 @@ pub fn save_jar_latest(
     executor.spawn(async move {
         let store_guard = lock_store(&store)?;
         let rows = {
-            // A poisoned jar lock still holds a usable jar (the `cookies` jar rule).
-            let jar_guard = jar.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let jar_guard = crate::lock(&jar);
             snapshot_rows(&workspace_id, &jar_guard)?
         };
         write_rows(&store_guard, &workspace_id, &rows)

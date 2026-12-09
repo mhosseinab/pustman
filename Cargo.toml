@@ -108,7 +108,10 @@ aws-sigv4 = "1.6.6"
 hmac = "0.12.1"
 http-auth = { version = "0.1.10", default-features = false, features = ["digest-scheme"] }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
-# PFX/PKCS#12 → PEM: reqwest's rustls backend takes PEM identities only.
+# PFX/PKCS#12 → PEM: reqwest's rustls backend takes PEM identities only. It pulls in
+# pre-release RustCrypto crates (`cms` 0.3.0-rc.2, `pkcs12` 0.2.0-rc.0) that semver lets
+# `cargo update` move to the next rc, so Cargo.lock is what pins them: update them only
+# deliberately, and re-run the PFX tests in `client_identity_tests.rs` when you do.
 p12-keystore = "0.4.1"
 # WebSocket. Socket.IO rides on it (no client crate, see `socketio.rs`).
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }

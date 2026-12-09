@@ -5,7 +5,7 @@
 //! Fixture credentials are obviously fake (`.agents/rules/tests.md`).
 
 use std::convert::Infallible;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use api_model::{ClientAuthentication, OAuth2Auth, OAuth2Grant};
 use bytes::Bytes;
@@ -20,6 +20,7 @@ use time::OffsetDateTime;
 use url::Url;
 
 use crate::ReceivedRequest;
+use crate::lock;
 use crate::request::{self, Header};
 
 pub(crate) const CLIENT_ID: &str = "client-id-example";
@@ -163,12 +164,6 @@ async fn handle(
             .insert("location", HeaderValue::from_static(location));
     }
     Ok(response)
-}
-
-fn lock(requests: &Mutex<Vec<ReceivedRequest>>) -> MutexGuard<'_, Vec<ReceivedRequest>> {
-    requests
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// A client-credentials auth against `token_url`.

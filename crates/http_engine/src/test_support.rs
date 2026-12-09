@@ -1,7 +1,7 @@
 //! A scripted `Transport` for tests: responses, errors and delays, no network.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
@@ -9,6 +9,7 @@ use futures::future::BoxFuture;
 use gpui::BackgroundExecutor;
 
 use crate::error::TransportError;
+use crate::lock;
 use crate::request::ResolvedRequest;
 use crate::response::{Response, ResponseBody};
 use crate::transport::Transport;
@@ -25,13 +26,6 @@ struct FakeState {
     script: VecDeque<Scripted>,
     requests: Vec<ResolvedRequest>,
     dropped: usize,
-}
-
-/// The state lock. A poisoned lock still holds usable state for a test.
-fn lock(state: &Mutex<FakeState>) -> MutexGuard<'_, FakeState> {
-    state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Counts send futures dropped before they could complete: a cancelled or replaced send.
