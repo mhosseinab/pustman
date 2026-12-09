@@ -242,3 +242,7 @@ mod url_display_tests;
 #[cfg(test)]
 #[path = "error_client_certificate_tests.rs"]
 mod client_certificate_tests;
+
+#[cfg(test)]
+#[path = "error_display_redaction_tests.rs"]
+mod display_redaction_tests;
