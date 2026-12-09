@@ -234,7 +234,7 @@ fn incomplete_when_empty(
 ) -> Option<AppliedAuth> {
     fields
         .iter()
-        .all(|field| field.is_empty())
+        .all(|field| field.trim().is_empty())
         .then_some(AppliedAuth::Incomplete { kind, missing })
 }
 
@@ -263,3 +263,7 @@ pub(crate) fn set_header(resolved: &mut ResolvedRequest, name: &str, value: Stri
 #[cfg(test)]
 #[path = "request_auth_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "request_auth_whitespace_tests.rs"]
+mod whitespace_tests;
