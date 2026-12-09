@@ -340,6 +340,12 @@ impl HistoryList {
     /// Enter opens the selected row — and does nothing at all while the keyboard is on
     /// no row (the `command_palette::picker`'s empty-selection contract).
     fn activate(&mut self, _: &Activate, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_handle(cx).is_focused(window) {
+            // A focused button in the panel (a row's delete, "Clear all") owns Enter:
+            // letting the keystroke through is what turns it into that button's click.
+            cx.propagate();
+            return;
+        }
         self.open_selected(window, cx);
     }
 
@@ -1168,3 +1174,7 @@ fn entry_summary(entry: &HistoryEntry) -> String {
         parts.join(" · ")
     }
 }
+
+#[cfg(test)]
+#[path = "history_list_keyboard_delete_tests.rs"]
+mod keyboard_delete_tests;
