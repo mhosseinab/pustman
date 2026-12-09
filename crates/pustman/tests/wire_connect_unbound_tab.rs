@@ -730,10 +730,11 @@ fn assert_kept_unbound_as_history(editor: &Entity<RequestEditor>, cx: &mut Visua
     );
 }
 
-/// A History row that recorded no folder opens a tab the wire never binds on its own:
-/// its origin is unknown, so it is offered a Connect naming its History reason.
+/// A History row that recorded no folder opens a tab the wire binds to the open folder
+/// on its own: every row was recorded locally and its URL shows before Send, so it is
+/// bound in full with no Connect offer.
 #[gpui::test]
-fn wire_keyless_history_row_is_offered_connect_not_bound(cx: &mut TestAppContext) {
+fn wire_keyless_history_row_is_bound_not_offered_connect(cx: &mut TestAppContext) {
     let fixture = empty_workspace();
     let store = shared_store();
     let keychain = Arc::new(MemorySecretStore::new());
@@ -746,15 +747,15 @@ fn wire_keyless_history_row_is_offered_connect_not_bound(cx: &mut TestAppContext
     let editor = activate::<RequestEditor>(&workspace, cx);
 
     let state = cx.read(|cx| editor.read(cx).workspace_connect().clone());
-    assert!(state.is_offer(), "{state:?}");
+    assert!(!state.is_offer(), "{state:?}");
+    assert_eq!(state.notice(), None);
     assert_eq!(
-        state.notice(),
-        Some(KeptUnbound::History.reason("pustman_workspace"))
+        choices(&editor, cx),
+        vec![(TOKEN_VARIABLE.to_string(), true)]
     );
-    assert_eq!(choices(&editor, cx), Vec::new());
-    assert_eq!(
-        cx.read(|cx| editor.read(cx).installation_key().map(str::to_string)),
-        None
+    assert!(
+        cx.read(|cx| editor.read(cx).installation_key().is_some()),
+        "the tab is bound to the open folder"
     );
 }
 

@@ -1074,8 +1074,24 @@ fn wire_history_entry_from_another_folder_never_sends_the_open_folders_secret(
             .next()
             .expect("folder A's send was recorded")
     };
+    // The row as History opens it: with the folder it was recorded in.
+    let recorded_in = {
+        let store = store.lock().expect("the lock is free");
+        store
+            .history()
+            .installation_keys(pustman::WORKSPACE_ID, "")
+            .expect("the history reads")
+            .remove(&entry.id.expect("a stored row has an id"))
+    };
+    assert!(recorded_in.is_some(), "folder A's send recorded its folder");
     cx.update(|window, cx| {
-        history_panel::open_entry::open_entry(&entry, &workspace, window, cx);
+        history_panel::open_entry::open_entry_recorded_in(
+            &entry,
+            recorded_in.as_deref(),
+            &workspace,
+            window,
+            cx,
+        );
     });
     cx.run_until_parked();
     draw_window(cx);

@@ -3,9 +3,10 @@
 //! workspace; comes from a different workspace should be asked if want to proceed").
 //!
 //! A row recorded in the open folder opens bound — no notice, its variables and keychain
-//! secret resolve. A row recorded in another folder, or with no recorded folder, opens
-//! with the connect confirm: Connect binds it to the open folder, Cancel leaves it
-//! unbound with its History notice and that notice's Connect. Booted and driven like
+//! secret resolve. A row with no recorded folder opens bound to the open folder the same
+//! way, with no prompt. A row recorded in another folder opens with the connect confirm:
+//! Connect binds it to the open folder, Cancel leaves it unbound with its History notice
+//! and that notice's Connect. Booted and driven like
 //! `wire_history_graphql_binding`; every value is obviously fake.
 
 #![allow(clippy::expect_used)]
@@ -446,7 +447,7 @@ fn test_history_row_from_another_folder_cancel_keeps_the_notice_and_its_connect(
 }
 
 #[gpui::test]
-fn test_history_row_with_no_recorded_folder_asks_before_binding(cx: &mut TestAppContext) {
+fn test_history_row_with_no_recorded_folder_binds_with_no_prompt(cx: &mut TestAppContext) {
     let folder = fixture(A_BASE);
     let store = shared_store();
     let sent = GraphQlRequest {
@@ -482,28 +483,31 @@ fn test_history_row_with_no_recorded_folder_asks_before_binding(cx: &mut TestApp
         .expect("the keyless row stores");
     let keychain = Arc::new(MemorySecretStore::new());
     folder.seed_secret(&keychain, FOLDER_A_SECRET);
-    let (workspace, _transport, cx) = boot(cx, &store, keychain);
+    let (workspace, transport, cx) = boot(cx, &store, keychain);
     open_folder(cx, &workspace, &folder);
     select_dev(cx);
 
     let reopened = reopen_newest_entry(cx, &workspace);
-    assert!(confirm_shows(cx), "an unknown origin is asked about");
+    assert!(
+        !confirm_shows(cx),
+        "a row with no recorded folder is not asked about"
+    );
     assert_eq!(
         installation_key(&reopened, cx),
-        None,
-        "never bound silently"
+        Some(folder.workspace_key()),
+        "it binds to the open folder"
     );
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    draw_window(cx);
-    assert!(cx.read(|cx| reopened.read(cx).workspace_connect().is_offer()));
-    assert_eq!(installation_key(&reopened, cx), None);
+    assert!(!cx.read(|cx| reopened.read(cx).workspace_connect().is_offer()));
+    assert!(!notice_shows(cx));
+    send(&reopened, cx);
+    assert!(
+        carries(&transport.requests(), FOLDER_A_SECRET),
+        "the open folder's keychain secret resolves"
+    );
 }
 
 #[gpui::test]
-fn test_http_history_row_with_no_recorded_folder_asks_and_connect_binds_it(
-    cx: &mut TestAppContext,
-) {
+fn test_http_history_row_with_no_recorded_folder_binds_with_no_prompt(cx: &mut TestAppContext) {
     let folder = fixture(A_BASE);
     let store = shared_store();
     let request = api_model::HttpRequest {
@@ -563,11 +567,14 @@ fn test_http_history_row_with_no_recorded_folder_asks_and_connect_binds_it(
     let key = |cx: &VisualTestContext| {
         cx.read(|cx| reopened.read(cx).installation_key().map(str::to_owned))
     };
-    assert!(confirm_shows(cx), "an unknown origin is asked about");
-    assert_eq!(key(cx), None, "never bound silently");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    draw_window(cx);
-    assert_eq!(key(cx), Some(folder.workspace_key()), "Connect binds it");
+    assert!(
+        !confirm_shows(cx),
+        "a row with no recorded folder is not asked about"
+    );
+    assert_eq!(
+        key(cx),
+        Some(folder.workspace_key()),
+        "it binds to the open folder"
+    );
     assert!(!notice_shows(cx));
 }

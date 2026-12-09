@@ -2,7 +2,7 @@
 //! HTTP row gets: recorded in the open folder, it gets that
 //! folder's installation key and keychain; recorded in another folder, it stays unbound,
 //! is never offered a Connect, and stays so after a relaunch; recorded with no folder at
-//! all, it is never offered a Connect either. The rules are `scope_wiring`'s one
+//! all, it binds to the open folder with no prompt. The rules are `scope_wiring`'s one
 //! `WiredEditor` rule — these tests mirror `wire_history_tab_installation` and
 //! `wire_connect_unbound_tab` for the GraphQL kind.
 //!
@@ -485,7 +485,7 @@ fn wire_graphql_history_row_from_another_folder_stays_unbound_after_a_relaunch(
 }
 
 #[gpui::test]
-fn wire_keyless_graphql_history_row_asks_and_cancel_keeps_it_unbound(cx: &mut TestAppContext) {
+fn wire_keyless_graphql_history_row_binds_with_no_prompt(cx: &mut TestAppContext) {
     let folder = fixture(A_BASE);
     let store = shared_store();
     let sent = GraphQlRequest {
@@ -530,10 +530,18 @@ fn wire_keyless_graphql_history_row_asks_and_cancel_keeps_it_unbound(cx: &mut Te
         cx.read(|cx| reopened.read(cx).history_origin().cloned()),
         None
     );
-    cancel_and_assert_offered_as_history(&reopened, cx);
+    assert!(
+        cx.debug_bounds(CONNECT_CONFIRM_SELECTOR).is_none(),
+        "a keyless row is not asked about"
+    );
+    assert_eq!(
+        installation_key(&reopened, cx),
+        Some(folder.workspace_key()),
+        "a keyless row binds to the open folder"
+    );
     send(&reopened, cx);
     assert!(
-        !carries(&transport.requests(), FOLDER_A_SECRET),
-        "a keyless row never resolves the open folder's keychain"
+        carries(&transport.requests(), FOLDER_A_SECRET),
+        "a keyless row resolves the open folder's keychain"
     );
 }

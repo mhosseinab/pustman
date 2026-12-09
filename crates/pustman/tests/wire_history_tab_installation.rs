@@ -1,9 +1,9 @@
 //! History tabs and the folder they were recorded in: every new history row
 //! keeps the installation key of the folder its tab was bound to, and a tab reopened from
-//! it resolves the open folder's active environment and globals only when that is the
-//! same installation — the keychain and the collection only when, in addition, the
-//! folder holds the recorded request at the recorded URL and settings. An entry from
-//! another folder, from a crafted copy of the folder, or from before the key was recorded
+//! it, while that same installation is open, resolves its globals, active environment and
+//! keychain — saved, unsaved or moved since — and the collection when the folder holds the
+//! recorded request. A row with no recorded folder binds the same way to the open folder,
+//! with no prompt. An entry from another folder, or from a crafted copy of the folder,
 //! stays unbound (`pustman::scope_wiring`'s module docs).
 //!
 //! Every test boots through the real `pustman::init_with_store` over an in-memory store,
@@ -27,7 +27,7 @@ use api_model::{
 };
 use environment_picker::secret_values::{self, SecretInputs};
 use gpui::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext};
-use http_engine::{FakeTransport, HttpClient, ResolvedRequest, TransportError};
+use http_engine::{FakeTransport, HttpClient, ResolvedRequest};
 use pustman::{StartupProblems, StoreLocation};
 use pustman_actions::environment::SelectEnvironment;
 use pustman_actions::history::Focus as FocusHistory;
@@ -609,9 +609,9 @@ fn wire_history_entry_never_binds_to_a_crafted_folder_holding_its_request(cx: &m
 }
 
 /// A row recorded before the installation key was (migration 0002) names no folder: it
-/// stays unbound, exactly as before #334.
+/// binds to the open folder in full, with no prompt.
 #[gpui::test]
-fn wire_history_entry_with_no_recorded_folder_stays_unbound(cx: &mut TestAppContext) {
+fn wire_history_entry_with_no_recorded_folder_binds_to_the_open_folder(cx: &mut TestAppContext) {
     let folder = fixture(A_BASE);
     let store = shared_store();
     let request = HttpRequest {
@@ -652,7 +652,11 @@ fn wire_history_entry_with_no_recorded_folder_stays_unbound(cx: &mut TestAppCont
     select_development(cx);
 
     let reopened = reopen_newest_entry(cx, &workspace);
-    assert_unbound(&reopened, &transport, 0, cx);
+    assert!(
+        cx.debug_bounds(CONNECT_CONFIRM_SELECTOR).is_none(),
+        "a row with no recorded folder is not asked about"
+    );
+    assert_bound_with_keychain(&reopened, &transport, &[], cx);
 }
 
 /// Make `editor` the center pane's active tab, as clicking its tab does.
@@ -703,15 +707,14 @@ fn save_saved_request_at(
     draw_window(cx);
 }
 
-/// What a tab bound to the folder it was recorded in, but not to a request that folder
-/// holds as recorded, must show and do: `base_url` resolves from the active environment,
-/// while the keychain and the collection give it nothing — the pre-send check names
-/// `token` and the collection's variable, and even with Send anyway the declared secret
-/// left without a value stops the send (`TransportError::UnresolvedSecret`): nothing
-/// goes out, so no keychain secret and no other value can.
-fn assert_environment_only(
+/// What a History tab bound to the open folder must show and do (the History rule in
+/// `pustman::scope_wiring`'s module docs): `base_url` resolves from the active environment
+/// and the keychain secret `token` resolves. Its send warns about exactly `warned` (Send
+/// anyway then sends), and carries folder A's secret, never folder B's.
+fn assert_bound_with_keychain(
     reopened: &Entity<RequestEditor>,
     transport: &FakeTransport,
+    warned: &[&str],
     cx: &mut VisualTestContext,
 ) {
     match state_of(reopened, cx, "base_url") {
@@ -719,52 +722,38 @@ fn assert_environment_only(
         other => panic!("base_url resolves from the active environment, got {other:?}"),
     }
     assert!(
-        !is_resolved(reopened, cx, "token"),
-        "the keychain secret does not resolve"
-    );
-    assert!(
-        !is_resolved(reopened, cx, COLLECTION_VARIABLE),
-        "the collection's variable does not resolve"
+        is_resolved(reopened, cx, "token"),
+        "the keychain secret resolves"
     );
     let sent_before = transport.requests().len();
     send(reopened, cx);
-    let warned = warned_names(reopened, cx);
-    assert!(
-        warned.iter().any(|name| name == "token")
-            && warned.iter().any(|name| name == COLLECTION_VARIABLE)
-            && !warned.iter().any(|name| name == "base_url"),
-        "the pre-send check names the secret and the collection's variable, got {warned:?}"
-    );
     assert_eq!(
-        transport.requests().len(),
-        sent_before,
-        "the send is held back while the bar shows"
+        warned_names(reopened, cx),
+        warned
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>(),
+        "the pre-send check names only what no scope defines"
     );
-    send_anyway(cx);
-    let unresolved_secret = TransportError::UnresolvedSecret {
-        names: vec!["token".to_string()],
+    if !warned.is_empty() {
+        send_anyway(cx);
     }
-    .user_message();
-    assert_eq!(
-        cx.read(|cx| reopened
-            .read(cx)
-            .inline_error()
-            .map(|error| error.message.clone())),
-        Some(unresolved_secret),
-        "the secret without a value stops the send, and the user is told"
-    );
     let after = transport.requests();
     let after = after.get(sent_before..).unwrap_or_default();
     assert!(
-        after.is_empty(),
-        "nothing goes out: no keychain secret, no collection value"
+        carries(after, FOLDER_A_SECRET),
+        "the send carries the open folder's keychain secret"
+    );
+    assert!(
+        !carries(after, FOLDER_B_SECRET),
+        "never another folder's secret"
     );
 }
 
 /// An unsaved request recorded in this folder names a request id the folder does not
-/// hold: reopened here, it gets the environment, never the keychain or a collection.
+/// hold: reopened here, it gets the environment and the keychain, but no collection.
 #[gpui::test]
-fn wire_history_entry_of_an_unsaved_request_resolves_the_environment_but_never_the_keychain(
+fn wire_history_entry_of_an_unsaved_request_resolves_the_environment_and_the_keychain(
     cx: &mut TestAppContext,
 ) {
     let folder = fixture(A_BASE);
@@ -792,14 +781,18 @@ fn wire_history_entry_of_an_unsaved_request_resolves_the_environment_but_never_t
     );
 
     let reopened = reopen_newest_entry(cx, &workspace);
-    assert_environment_only(&reopened, &transport, cx);
+    assert!(
+        !is_resolved(&reopened, cx, COLLECTION_VARIABLE),
+        "the unsaved request is in no collection"
+    );
+    assert_bound_with_keychain(&reopened, &transport, &[COLLECTION_VARIABLE], cx);
 }
 
 /// An entry of a saved request whose URL was edited and saved after the entry was
-/// recorded: the folder no longer holds the request as recorded, so the entry gets the
-/// environment, never the keychain or the collection.
+/// recorded: the folder still holds the request, so the entry gets the environment, the
+/// keychain and the collection.
 #[gpui::test]
-fn wire_history_entry_of_a_request_saved_at_another_url_since_never_resolves_the_keychain(
+fn wire_history_entry_of_a_request_saved_at_another_url_since_resolves_the_keychain(
     cx: &mut TestAppContext,
 ) {
     let folder = fixture(A_BASE);
@@ -824,11 +817,25 @@ fn wire_history_entry_of_a_request_saved_at_another_url_since_never_resolves_the
         cx.read(|cx| reopened.read(cx).draft().url.contains("/saved/")),
         "the reopened entry is the one recorded before the edit"
     );
-    assert_environment_only(&reopened, &transport, cx);
+    assert!(
+        is_resolved(&reopened, cx, COLLECTION_VARIABLE),
+        "the collection's variable resolves"
+    );
+    let sent_before = transport.requests().len();
+    assert_bound_with_keychain(&reopened, &transport, &[], cx);
+    let after = transport.requests();
+    assert!(
+        carries(
+            after.get(sent_before..).unwrap_or_default(),
+            COLLECTION_VALUE
+        ),
+        "the collection's value is sent"
+    );
 }
 
 /// A tab bound to folder B, left open after folder A opens, is bound to no open folder:
-/// what it sends there is recorded with no folder, so reopened in A it stays unbound.
+/// what it sends there is recorded with no folder, so reopened in A it binds to A — the
+/// folder open — with no prompt, never to B.
 #[gpui::test]
 fn wire_history_entry_sent_by_a_tab_of_another_folder_records_no_folder(cx: &mut TestAppContext) {
     let folder_a = fixture(A_BASE);
@@ -864,5 +871,9 @@ fn wire_history_entry_sent_by_a_tab_of_another_folder_records_no_folder(cx: &mut
     assert!(!carries(&transport.requests(), FOLDER_A_SECRET));
 
     let reopened = reopen_newest_entry(cx, &workspace);
-    assert_unbound(&reopened, &transport, 1, cx);
+    assert!(
+        cx.debug_bounds(CONNECT_CONFIRM_SELECTOR).is_none(),
+        "a row with no recorded folder is not asked about"
+    );
+    assert_bound_with_keychain(&reopened, &transport, &[], cx);
 }

@@ -1,8 +1,8 @@
 //! A GraphQL History row recorded in the open folder, whose saved request has since been
-//! saved at another URL (a security review finding): the folder no longer holds the request
-//! as recorded, so the reopened GraphQL tab binds to the folder — its environment — but
-//! never resolves the keychain. The GraphQL twin of `wire_history_tab_installation`'s
-//! `wire_history_entry_of_a_request_saved_at_another_url_since_never_resolves_the_keychain`,
+//! saved at another URL: the row was recorded locally by this app and its URL shows
+//! before Send, so the reopened GraphQL tab binds to the folder in full — its environment
+//! and its keychain. The GraphQL twin of `wire_history_tab_installation`'s
+//! `wire_history_entry_of_a_request_saved_at_another_url_since_resolves_the_keychain`,
 //! on the fixture and boot of `wire_history_graphql_binding`. Every value is obviously
 //! fake.
 
@@ -328,7 +328,7 @@ fn save_saved_request_at(
 }
 
 #[gpui::test]
-fn wire_graphql_history_row_of_a_request_saved_at_another_url_since_never_resolves_the_keychain(
+fn wire_graphql_history_row_of_a_request_saved_at_another_url_since_resolves_the_keychain(
     cx: &mut TestAppContext,
 ) {
     let folder = fixture(A_BASE);
@@ -364,15 +364,15 @@ fn wire_graphql_history_row_of_a_request_saved_at_another_url_since_never_resolv
             .unwrap_or_default()
     });
     assert!(
-        warned.iter().any(|name| name == "token") && !warned.iter().any(|name| name == "base_url"),
-        "the environment resolves but the keychain secret does not, got {warned:?}"
+        warned.is_empty(),
+        "the environment and the keychain secret both resolve, got {warned:?}"
     );
     let after = transport.requests();
     assert!(
-        !carries(
+        carries(
             after.get(sent_before..).unwrap_or_default(),
             FOLDER_A_SECRET
         ),
-        "the keychain secret is never sent"
+        "the keychain secret is sent"
     );
 }
