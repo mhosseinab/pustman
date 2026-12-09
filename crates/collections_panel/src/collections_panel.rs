@@ -27,6 +27,9 @@ pub use tree::{CollectionsTree, PANEL_ID, TreeRow};
 // here rather than inside `tree::`, so the `tree::` test filter keeps selecting only
 // the tree's own tests.
 #[cfg(test)]
+#[path = "tree_orphan_children_tests.rs"]
+mod tree_orphan_children_tests;
+#[cfg(test)]
 #[path = "tree_orphans_tests.rs"]
 mod tree_orphans_tests;
 

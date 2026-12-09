@@ -82,6 +82,15 @@ pub(crate) fn redacted_url(url: &url::Url) -> String {
     format!("{}://<redacted>", url.scheme())
 }
 
+/// A mutex's guard, poisoned or not. Every mutex in this crate guards state that stays
+/// usable after a panic elsewhere — a client cache, a cookie jar, the requests a test
+/// server recorded — so a poisoned lock is taken over rather than propagated.
+pub(crate) fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 #[cfg(test)]
 #[path = "body_encoding_tests.rs"]
 mod body_encoding_tests;

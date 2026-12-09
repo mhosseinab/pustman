@@ -471,12 +471,15 @@ impl CollectionsTree {
     /// columns' fixed widths so the names line up down the tree. The frame is the row's
     /// selectable, clickable surface (the tree-item accessibility node and the selection
     /// highlight live here); the row's stable key and test selector are the wrapper
-    /// `VirtualList` draws around it, so this one is that key's `row` child.
+    /// `VirtualList` draws around it, so this one is that key's `row` child. `label` is
+    /// the tree item's accessible name: what a screen reader says for the row as a whole,
+    /// rather than whatever text its children happen to expose.
     fn row_frame(
         &self,
         depth: usize,
         row_key: &ElementId,
         request: Option<ItemId>,
+        label: SharedString,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         // The indent follows the nesting depth, clamped explicitly: the depth derives
@@ -494,6 +497,7 @@ impl CollectionsTree {
                 SharedString::new_static("row"),
             ))
             .role(Role::TreeItem)
+            .aria_label(label)
             .aria_level(depth + 1)
             .aria_selected(selected)
             .w_full()
@@ -556,7 +560,7 @@ impl CollectionsTree {
         row_key: &ElementId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.row_frame(depth, row_key, None, cx)
+        self.row_frame(depth, row_key, None, name.clone(), cx)
             .aria_expanded(is_expanded)
             // The row is a drag source and a drop target (`crate::reorder`), and the
             // insertion line rides over its content.
@@ -611,10 +615,9 @@ impl CollectionsTree {
         row_key: &ElementId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let indent = INDENT_PX * f32::from(u16::try_from(depth).unwrap_or(u16::MAX));
-        self.row_frame(depth, row_key, Some(id), cx)
-            // A leaf has no disclosure: its column folds into the indent.
-            .pl(DynamicSpacing::Base04.rems(cx) + px_to_rems(indent + LEAF_INSET_PX))
+        let label = SharedString::from(format!("{method} {name}"));
+        self.row_frame(depth, row_key, Some(id), label, cx)
+            .pl(leaf_inset(depth, cx))
             .map(|frame| self.row_drag(frame, id, name.clone(), cx))
             .child(self.method_column(row_key, method))
             .child(self.name_element(id, name, row_key, cx))
@@ -671,10 +674,12 @@ impl CollectionsTree {
         row_key: &ElementId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let label = SharedString::from(format!("{summary}: {detail}"));
         let badge = self.problem_badge(path, summary, detail.clone(), guidance, row_key, cx);
-        self.row_frame(0, row_key, None, cx)
-            .gap(DynamicSpacing::Base03.rems(cx))
-            .px(DynamicSpacing::Base04.rems(cx))
+        // A root-level leaf: the badge sits in the column a request's method badge does,
+        // with the frame's own gap before the message.
+        self.row_frame(0, row_key, None, label, cx)
+            .pl(leaf_inset(0, cx))
             .child(badge)
             .child(row_label(
                 detail,
@@ -1116,6 +1121,16 @@ pub(crate) fn filter_rows(rows: Vec<TreeRow>, query: &str) -> Vec<TreeRow> {
         .collect()
 }
 
+/// Where a leaf row's content starts at `depth`: the indent plus the inset that stands in
+/// for the disclosure column a leaf does not have — so a request's method badge and a
+/// problem row's error badge sit in one column.
+fn leaf_inset(depth: usize, cx: &App) -> Rems {
+    // The indent follows the nesting depth, clamped explicitly: the depth derives from
+    // user data (`order` arrays), so the conversion must never wrap.
+    let indent = INDENT_PX * f32::from(u16::try_from(depth).unwrap_or(u16::MAX));
+    DynamicSpacing::Base04.rems(cx) + px_to_rems(indent + LEAF_INSET_PX)
+}
+
 /// Text that can overflow a row: truncated, with the full value in its hover tooltip
 /// when — and only when — the drawn text is not the whole of it (the History rows'
 /// target's shape).
@@ -1183,11 +1198,9 @@ pub(crate) fn container_rows(snapshot: &WorkspaceSnapshot) -> Vec<TreeRow> {
 /// [`visible_rows`] without the problem rows: the items alone.
 fn item_rows(snapshot: &WorkspaceSnapshot, expanded: &BTreeSet<ItemId>) -> Vec<TreeRow> {
     let mut children_in_order: BTreeMap<ItemId, Vec<ItemId>> = BTreeMap::new();
-    let mut has_parent: BTreeSet<ItemId> = BTreeSet::new();
     for (id, item) in &snapshot.items {
         if let Some(order) = container_order(&item.body) {
             children_in_order.insert(*id, order.clone());
-            has_parent.extend(order.iter().copied());
         }
     }
 
@@ -1220,7 +1233,7 @@ fn item_rows(snapshot: &WorkspaceSnapshot, expanded: &BTreeSet<ItemId>) -> Vec<T
     // REQ-COLLAB-02). A root can hold such an item back by being collapsed; an orphan
     // has no root to hold it, so it draws here and every parsed item stays visible
     // exactly once (`Decision:`).
-    let reachable = reachable_from_roots(snapshot, &children_in_order, &has_parent);
+    let reachable = reachable_from_roots(snapshot, &children_in_order);
     let orphans: Vec<(String, ItemId)> = snapshot
         .items
         .iter()
@@ -1230,7 +1243,7 @@ fn item_rows(snapshot: &WorkspaceSnapshot, expanded: &BTreeSet<ItemId>) -> Vec<T
         })
         .map(|(id, item)| (item.name(), *id))
         .collect();
-    for (_, id) in in_name_order(orphans) {
+    for id in orphan_roots(in_name_order(orphans), &children_in_order) {
         push_rows(
             snapshot,
             &children_in_order,
@@ -1245,22 +1258,82 @@ fn item_rows(snapshot: &WorkspaceSnapshot, expanded: &BTreeSet<ItemId>) -> Vec<T
     rows
 }
 
-/// Every item a root's `order` chain can reach — what the tree draws under a root once
-/// the user opens it, as opposed to what a collapsed root holds back. Seeded from the
-/// collections (always roots) and from any item no `order` claims (nothing to hold it
-/// back): only items trapped in a cycle with no entrance stay outside, and those become
-/// [`visible_rows`]' orphan roots.
+/// Which of the `orphans` (in name order) draw at the root: the ones nothing claims and
+/// the cycles' own members, never an item one of them holds. Walking the orphans by name
+/// alone would put an orphan folder's child at the root whenever its name sorts first,
+/// and its folder would then skip it. So the walk takes, name first, an orphan whose
+/// every claimant is one of its own descendants — none at all, or a member of a cycle
+/// nothing outside it claims — and covers everything that orphan holds, open or not,
+/// before picking again.
+fn orphan_roots(
+    orphans: Vec<(String, ItemId)>,
+    children_in_order: &BTreeMap<ItemId, Vec<ItemId>>,
+) -> Vec<ItemId> {
+    let mut claimants: BTreeMap<ItemId, Vec<ItemId>> = BTreeMap::new();
+    for (parent, children) in children_in_order {
+        for child in children {
+            claimants.entry(*child).or_default().push(*parent);
+        }
+    }
+    let mut covered: BTreeSet<ItemId> = BTreeSet::new();
+    let mut roots = Vec::new();
+    loop {
+        let remaining: Vec<ItemId> = orphans
+            .iter()
+            .map(|(_, id)| *id)
+            .filter(|id| !covered.contains(id))
+            .collect();
+        if remaining.is_empty() {
+            return roots;
+        }
+        // Some orphan always qualifies: the first member of a cycle no other remaining
+        // orphan claims. The fallback only guards the loop's progress.
+        let root = remaining
+            .iter()
+            .copied()
+            .find(|id| {
+                let held = descendants(*id, children_in_order);
+                claimants.get(id).is_none_or(|parents| {
+                    parents
+                        .iter()
+                        .all(|parent| covered.contains(parent) || held.contains(parent))
+                })
+            })
+            .or_else(|| remaining.first().copied());
+        let Some(root) = root else {
+            return roots;
+        };
+        covered.extend(descendants(root, children_in_order));
+        roots.push(root);
+    }
+}
+
+/// `id` and every item its `order` chain reaches, open or not — a cycle stops itself.
+fn descendants(id: ItemId, children_in_order: &BTreeMap<ItemId, Vec<ItemId>>) -> BTreeSet<ItemId> {
+    let mut reached = BTreeSet::new();
+    let mut frontier = vec![id];
+    while let Some(next) = frontier.pop() {
+        if reached.insert(next)
+            && let Some(children) = children_in_order.get(&next)
+        {
+            frontier.extend(children.iter().copied());
+        }
+    }
+    reached
+}
+
+/// Every item a collection's `order` chain can reach — what the tree draws under a root
+/// once the user opens it, as opposed to what a collapsed root holds back. Everything
+/// else — a file no `order` claims, or one only a cycle claims — becomes one of
+/// [`visible_rows`]' orphan roots or is drawn under one.
 fn reachable_from_roots(
     snapshot: &WorkspaceSnapshot,
     children_in_order: &BTreeMap<ItemId, Vec<ItemId>>,
-    has_parent: &BTreeSet<ItemId>,
 ) -> BTreeSet<ItemId> {
     let mut frontier: Vec<ItemId> = snapshot
         .items
         .iter()
-        .filter(|(id, item)| {
-            matches!(item.body, ItemBody::Collection(_)) || !has_parent.contains(id)
-        })
+        .filter(|(_, item)| matches!(item.body, ItemBody::Collection(_)))
         .map(|(id, _)| *id)
         .collect();
     let mut reachable = BTreeSet::new();

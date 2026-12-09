@@ -4,11 +4,12 @@
 //!
 //! Fixture credentials are obviously fake (`.agents/rules/tests.md`).
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use api_model::{ClientAuthentication, OAuth2Auth, OAuth2Grant};
 use url::Url;
 
+use crate::lock;
 use crate::oauth2_grants::oauth2_test_support::{CLIENT_ID, CLIENT_SECRET};
 
 pub(crate) const CODE: &str = "auth-code-REDACTED-example";
@@ -214,10 +215,4 @@ pub(crate) fn implicit(auth_url: &str) -> OAuth2Auth {
         scope: "read".to_string(),
         ..OAuth2Auth::default()
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
