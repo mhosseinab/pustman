@@ -677,11 +677,11 @@ impl GraphQlDocs {
             .w_full()
             .min_w_0()
             .items_center()
-            .gap(DynamicSpacing::Base04.rems(cx))
-            .aria_label(SharedString::from(row.label()));
+            .gap(DynamicSpacing::Base04.rems(cx));
         match row {
             DocsRow::Heading(title) => base
                 .role(Role::Heading)
+                .aria_label(SharedString::from(row.label()))
                 .child(
                     Label::new(title.clone())
                         .size(LabelSize::XSmall)
@@ -726,6 +726,8 @@ impl GraphQlDocs {
                         .truncate()
                         .into_any_element(),
                 };
+                // No label of its own: a member row is read from its parts, so its name
+                // and type links stay reachable as links rather than hidden under one name.
                 base.role(Role::ListItem)
                     .when(argument, |row| {
                         // The Explorer's argument style: tint, accent bar, `$`.

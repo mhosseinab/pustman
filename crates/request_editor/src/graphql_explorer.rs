@@ -1795,6 +1795,9 @@ impl GraphQlExplorer {
         let hovered = !selected && self.hovered.as_ref() == Some(&key);
         row.role(Role::TreeItem)
             .aria_selected(selected)
+            // The tree keeps focus: the selected row is announced as the focused item as
+            // the arrows move it.
+            .when(selected, |row| row.aria_active_descendant())
             .cursor_pointer()
             .border_color(if selected && focused {
                 colors.border_focused
