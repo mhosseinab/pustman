@@ -33,7 +33,7 @@
 
 use std::sync::Arc;
 
-use api_model::{HttpRequest, KeyValue, RequestSettings};
+use api_model::{Auth, HttpRequest, KeyValue, RequestSettings};
 use gpui::{
     App, Context, ElementId, Entity, EventEmitter, FocusHandle, IntoElement, KeyDownEvent,
     ParentElement, Render, Role, SharedString, Subscription, WeakEntity, Window,
@@ -720,6 +720,14 @@ fn auto_headers_for(request: &HttpRequest) -> Vec<AutoHeader> {
     if let Some(settings) = &mut preview.settings {
         settings.disabled_auto_headers.clear();
     }
+    // This runs on the foreground on every draft change. SigV4 and JWT signing (RSA for
+    // JWT) cost real time and change nothing the preview lists — they add only
+    // `Authorization`, `X-Amz-*` headers or a query pair, never a body-mode header — so
+    // the preview does not sign. OAuth 1.0 stays: in the form body it changes the
+    // body's length.
+    if matches!(preview.auth, Auth::AwsSigV4(_) | Auth::JwtBearer(_)) {
+        preview.auth = Auth::None;
+    }
     let store = NoStoredSecrets;
     let secret_key = |_scope: ScopeKind, _name: &str| -> Option<SecretKey> { None };
     match prepare(
@@ -762,3 +770,7 @@ mod reseed_tests;
 #[cfg(test)]
 #[path = "headers_scroll_tests.rs"]
 mod scroll_tests;
+
+#[cfg(test)]
+#[path = "headers_preview_signing_tests.rs"]
+mod preview_signing_tests;
