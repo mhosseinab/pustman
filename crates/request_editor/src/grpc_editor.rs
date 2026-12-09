@@ -825,6 +825,14 @@ impl GrpcEditor {
         }
     }
 
+    /// Test hook: the call Invoke would dial now — target, metadata, auth and message
+    /// resolved against the tab's scopes, its secrets read from its keychain — so a test
+    /// sees what the scope wire gave the tab without a server. Reads the keychain, so app
+    /// code goes through [`Self::invoke`], which resolves off the foreground.
+    pub fn resolve_for_test(&self) -> Result<GrpcRequest, InlineError> {
+        resolve_grpc(&self.draft, &self.scopes, &self.secret_sources).map(|call| call.request)
+    }
+
     /// The tab's workspace binding (`session_binding`).
     pub fn binding(&self) -> &SessionBinding {
         &self.binding
