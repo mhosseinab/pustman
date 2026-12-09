@@ -213,6 +213,10 @@ mod stale_read_tests;
 mod edit_secret_tests;
 
 #[cfg(test)]
+#[path = "env_editor_edit_secret_disabled_tests.rs"]
+mod edit_secret_disabled_tests;
+
+#[cfg(test)]
 #[path = "env_editor_read_only_tests.rs"]
 mod env_editor_read_only_tests;
 
@@ -2600,4 +2604,17 @@ fn aim_at_secret(
     };
     let handle = field.read(cx).focus_handle(cx);
     window.focus(&handle, cx);
+    // A disabled row is skipped when the send resolves the name, so the value typed here
+    // is not the one a send uses: say where it comes from instead.
+    let editor = editor.read(cx);
+    let disabled_in = editor
+        .row_by_key(name)
+        .is_some_and(|row| !row.enabled)
+        .then(|| editor.target.label().to_string());
+    if let Some(scope) = disabled_in {
+        let message = format!(
+            "This secret is disabled in {scope}, so a send takes its value from the collection or Globals instead — enable it here, or set it there."
+        );
+        workspace.show_toast(message, Severity::Warning, None, cx);
+    }
 }
