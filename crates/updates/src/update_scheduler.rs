@@ -60,6 +60,9 @@ pub struct UpdateChecker {
     /// This session has a current answer: a check finished, or the loaded one is younger
     /// than [`CHECK_INTERVAL`] so none is due yet.
     answered: bool,
+    /// Counts the checks started; a check's answer applies only if no later check
+    /// started meanwhile, so a slow background check cannot overwrite a newer answer.
+    check_generation: u64,
     _settings_observer: Subscription,
 }
 
@@ -86,6 +89,7 @@ impl UpdateChecker {
                 loading: None,
                 state_loaded: false,
                 answered: false,
+                check_generation: 0,
                 _settings_observer: cx.observe_global::<SettingsStore>(Self::settings_changed),
             };
             checker.schedule(cx);
@@ -212,6 +216,8 @@ impl UpdateChecker {
     /// One check now. Its answer updates the pill (an error keeps the last answer) and
     /// is returned for the caller to report.
     pub fn run_check(&mut self, cx: &mut Context<Self>) -> Task<CheckResult> {
+        self.check_generation += 1;
+        let generation = self.check_generation;
         let transport = Arc::clone(&self.transport);
         let state = self.state.clone();
         let store = self.store.clone();
@@ -239,6 +245,10 @@ impl UpdateChecker {
         cx.spawn(async move |this, cx| {
             let (result, next) = checked.await;
             let applied = this.update(cx, |this, cx| {
+                if generation != this.check_generation {
+                    // A later check started while this one ran; its answer is newer.
+                    return;
+                }
                 this.state = next;
                 this.answered = true;
                 match &result {
@@ -515,3 +525,7 @@ mod tests;
 #[cfg(test)]
 #[path = "update_scheduler_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "update_scheduler_overlap_tests.rs"]
+mod overlap_tests;
