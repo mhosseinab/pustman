@@ -60,16 +60,10 @@ use ui::prelude::*;
 /// workspace-level commands (ToggleSidebar, ToggleConsole, …) against it.
 pub const WORKSPACE_CONTEXT: &str = "Workspace";
 
-// Window-chrome commands the shell answers itself. `CloseWindow` is dispatched by the
-// title-bar Close control (`title_bar`), so every close — the platform's and the app's
-// own — lands on `Workspace::close_window` and its save-then-close flush.
-gpui::actions!(
-    workspace,
-    [
-        /// Closes the window.
-        CloseWindow,
-    ]
-);
+// `CloseWindow` is also dispatched by the title-bar Close control (`title_bar`), so every
+// close — the platform's and the app's own — lands on `Workspace::close_window` and its
+// save-then-close flush.
+pub use pustman_actions::window::CloseWindow;
 
 /// The window shell (PRD §3): docks at the left and bottom edges, the center pane
 /// between them, and the status bar along the bottom.
@@ -90,6 +84,9 @@ pub struct Workspace {
     /// the window — including the title-bar Close control this shell draws itself —
     /// flushes its pending save through it before the window goes.
     restore: Option<WeakEntity<Restore>>,
+    /// The read-only save refusal on screen, if any: a second press replaces it rather
+    /// than stacking another copy.
+    read_only_toast: Option<usize>,
 }
 
 impl Workspace {
@@ -121,6 +118,7 @@ impl Workspace {
             modal_layer: ModalLayer::default(),
             _subscriptions: vec![appearance],
             restore: None,
+            read_only_toast: None,
         }
     }
 

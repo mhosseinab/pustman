@@ -122,7 +122,11 @@ impl Workspace {
     /// propagates onward to whatever saves.
     fn refuse_save_when_read_only(&mut self, cx: &mut Context<Self>) {
         if is_read_only(cx) {
-            self.show_toast(SAVE_REFUSED_MESSAGE, Severity::Warning, None, cx);
+            if let Some(previous) = self.read_only_toast.take() {
+                self.dismiss_toast(previous, cx);
+            }
+            let handle = self.show_toast(SAVE_REFUSED_MESSAGE, Severity::Warning, None, cx);
+            self.read_only_toast = Some(handle);
         } else {
             cx.propagate();
         }
@@ -154,3 +158,7 @@ pub fn init(cx: &mut App) {
         ._subscriptions
         .push(subscription);
 }
+
+#[cfg(test)]
+#[path = "read_only_toast_dedupe_tests.rs"]
+mod toast_dedupe_tests;

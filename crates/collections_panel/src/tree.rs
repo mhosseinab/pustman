@@ -391,7 +391,38 @@ impl CollectionsTree {
                 &self.filter_query,
             )
         });
+        self.reselect_nearest_visible();
         cx.notify();
+    }
+
+    /// When the selected row is no longer drawn (a collapse or a filter hid it), the
+    /// selection moves to its nearest drawn ancestor, so the next arrow key moves from
+    /// where the user was rather than from the top of the list.
+    fn reselect_nearest_visible(&mut self) {
+        let Some(selected) = self.navigation.selected_key().cloned() else {
+            return;
+        };
+        if self.navigation.index_of(&selected, &self.rows).is_some() {
+            return;
+        }
+        let Some(mut id) = self
+            .snapshot
+            .items
+            .keys()
+            .copied()
+            .find(|id| item_element_id(*id) == selected)
+        else {
+            return;
+        };
+        let parents = crate::crud::parent_map(&self.snapshot.items);
+        while let Some(parent) = parents.get(&id).copied() {
+            let key = item_element_id(parent);
+            if let Some(index) = self.navigation.index_of(&key, &self.rows) {
+                self.navigation.select(key, index);
+                return;
+            }
+            id = parent;
+        }
     }
 
     /// One row's content — the wrapper `VirtualList` draws around it carries the row's
@@ -1341,3 +1372,7 @@ fn request_kind(request: &Request) -> String {
         other => other.type_tag().to_owned(),
     }
 }
+
+#[cfg(test)]
+#[path = "tree_hidden_selection_tests.rs"]
+mod hidden_selection_tests;
