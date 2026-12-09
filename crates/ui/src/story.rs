@@ -138,7 +138,9 @@ impl ComponentStory {
             (*divider, Divider::horizontal().into_any_element()),
             (
                 *key_binding,
-                KeyBinding::for_action(&Activate).into_any_element(),
+                // From the whole keymap: nothing in the story holds the focus Activate is
+                // bound under, so a focus-scoped lookup would draw nothing.
+                KeyBinding::from_keymap(&Activate).into_any_element(),
             ),
             (*context_menu, self.context_menu.clone().into_any_element()),
             (*list, self.list_section()),
@@ -328,3 +330,7 @@ impl Render for ComponentStory {
 #[cfg(test)]
 #[path = "story_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "story_nonempty_tests.rs"]
+mod nonempty_tests;
