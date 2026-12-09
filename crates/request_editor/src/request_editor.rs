@@ -800,7 +800,15 @@ impl Item for RequestEditor {
     /// the workspace it is bound to when it is (`restore_binding`).
     fn serialize_draft(&self, _cx: &App) -> Option<String> {
         match (self.restore_binding.as_deref(), self.kept_unbound) {
-            (None, None) => serde_json::to_string(&self.draft).ok(),
+            (None, None) => match serde_json::to_string(&self.draft) {
+                Ok(draft) => Some(draft),
+                Err(error) => {
+                    // Without a draft the tab is restored as a missing item; the log says
+                    // why. The error names the field that failed, never its value.
+                    log::error!("the request tab's draft could not be serialized: {error}");
+                    None
+                }
+            },
             (key, kept_unbound) => restore_binding::wrap_marked(
                 restore_binding::HTTP_DRAFT_FIELD,
                 &self.draft,
