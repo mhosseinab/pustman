@@ -104,6 +104,10 @@ pub struct KeyValueTable {
     /// placeholder takes its place.
     placeholder: Option<Row>,
     next_id: u64,
+    /// Whether the cells refuse typing (a read-only workspace, REQ-WSP-04). Kept here
+    /// so a cell built later — a row added, the rows replaced, the placeholder made —
+    /// starts out the same way as the cells already there.
+    read_only: bool,
     /// The table's element-id root: two tables in one window never collide.
     focus_handle: FocusHandle,
 }
@@ -116,6 +120,7 @@ impl KeyValueTable {
             rows: Vec::new(),
             placeholder: None,
             next_id: 0,
+            read_only: false,
             focus_handle: cx.focus_handle(),
         }
     }
@@ -139,6 +144,23 @@ impl KeyValueTable {
                 ]
             })
             .collect()
+    }
+
+    /// Turn typing into every cell off or on — the rows there now, the placeholder, and
+    /// every cell built from here on. A derived table's keys stay read-only either way:
+    /// they are owned by what derives them.
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        self.read_only = read_only;
+        let derived = self.shape == KeyValueTableShape::Derived;
+        for row in self.rows.iter().chain(self.placeholder.iter()) {
+            row.key_input.update(cx, |input, cx| {
+                input.set_read_only(read_only || derived, cx)
+            });
+            row.value_input
+                .update(cx, |input, cx| input.set_read_only(read_only, cx));
+            row.description_input
+                .update(cx, |input, cx| input.set_read_only(read_only, cx));
+        }
     }
 
     /// The stable ids of the rows, in order — what a caller compares to prove that a
@@ -461,6 +483,9 @@ impl KeyValueTable {
         // the tab order (keyboard-first).
         input.read(cx).focus_handle(cx).tab_stop(true);
         input.update(cx, |input, cx| input.set_text(text, cx));
+        if self.read_only {
+            input.update(cx, |input, cx| input.set_read_only(true, cx));
+        }
         input
     }
 
