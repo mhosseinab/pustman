@@ -24,7 +24,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gpui::{AnyElement, App, Context, DismissEvent, ElementId, Entity, SharedString, Window};
+use gpui::{
+    AnyElement, App, Context, DismissEvent, ElementId, Entity, Global, SharedString, Task, Window,
+};
 use pustman_actions::workspace::OpenRecent;
 use storage::LocalStore;
 use ui::prelude::*;
@@ -215,6 +217,13 @@ pub fn init(cx: &mut App) {
     cx.on_action(open_recent);
 }
 
+/// The `OpenRecent` press still waiting for its read. A newer press replaces — cancels —
+/// it, so two quick presses open the picker once instead of opening and closing it.
+#[derive(Default)]
+struct PendingOpenRecent(Option<Task<()>>);
+
+impl Global for PendingOpenRecent {}
+
 /// Open the picker in the active window. The app's recent list is re-read on a
 /// background task first (AGENTS.md › async), so this only starts the read; the picker
 /// opens from its continuation over the list the read installed, and every outcome that
@@ -224,7 +233,7 @@ fn open_recent(_: &OpenRecent, cx: &mut App) {
         return;
     };
     let reload = reload_recent_workspaces(cx);
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         let read = reload.await;
         let shown = cx.update(|cx| {
             let folders: Vec<PathBuf> = recent_workspaces(cx)
@@ -264,8 +273,8 @@ fn open_recent(_: &OpenRecent, cx: &mut App) {
             // Handled: the window closed between the action and this callback; there is
             // no workspace left to list recent workspaces for and nobody left to tell.
         }
-    })
-    .detach();
+    });
+    cx.default_global::<PendingOpenRecent>().0 = Some(task);
 }
 
 #[cfg(test)]
@@ -275,3 +284,7 @@ mod single_source_tests;
 #[cfg(test)]
 #[path = "recent_home_tests.rs"]
 mod home_tests;
+
+#[cfg(test)]
+#[path = "recent_double_press_tests.rs"]
+mod double_press_tests;

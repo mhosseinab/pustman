@@ -20,6 +20,7 @@
       "ctrl-t": "workspace::NewTab",
       "ctrl-w": "workspace::CloseTab",
       "ctrl-shift-w": "window::CloseWindow",
+      "ctrl-alt-o": "workspace::OpenRecent",
       "ctrl-tab": "workspace::NextTab",
       "ctrl-shift-tab": "workspace::PreviousTab",
       "tab": "window::FocusNext",

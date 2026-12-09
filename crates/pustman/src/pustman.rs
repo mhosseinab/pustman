@@ -194,8 +194,9 @@ impl Global for UpdatesWiring {}
 /// over the tokio runtime `gpui_tokio` owns. Installing it is this app-level
 /// wiring decision (`send`'s `Decision:`): `request_editor::init` has no transport to
 /// build a client from, and tests install one backed by `FakeTransport` instead. Nothing
-/// here can fail — `gpui_tokio::init` reports its own runtime build failure — so there is
-/// no problem to push to [`StartupProblems`].
+/// here reports to [`StartupProblems`]: the one step that can fail is
+/// `gpui_tokio::init`, which panics when the OS refuses the runtime's threads, and the
+/// app cannot run without that runtime — the gRPC and Socket.IO editors read it too.
 ///
 /// `console`: `console::watch` records every cancellation this client reports
 /// (REQ-HTTP-12). Its [`Subscription`] lives in [`ConsoleWiring`] for the app's lifetime
