@@ -1761,7 +1761,8 @@ impl WebSocketEditor {
             .into_any_element()
     }
 
-    /// The Settings tab, grouped: Connection, Closing, Message log.
+    /// The Settings tab, grouped: Connection, Closing. "Show ping/pong" lives only in the
+    /// log's Filter popover, so one switch owns it.
     fn render_settings_tab(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let field = |input: &Entity<TextInput>| {
             framed_input(input, window, cx)
@@ -1771,7 +1772,6 @@ impl WebSocketEditor {
                 .mr(px_to_rems(UNIT_WIDTH_PX))
                 .into_any_element()
         };
-        let editor = cx.entity().downgrade();
         v_flex()
             .id("websocket-settings")
             .size_full()
@@ -1805,30 +1805,6 @@ impl WebSocketEditor {
                 SharedString::new_static("Default close reason"),
                 SharedString::new_static("The reason Disconnect starts with, up to 123 bytes"),
                 field(&self.default_close_reason_input),
-                cx,
-            ))
-            .child(setting_group("Message log", cx))
-            .child(setting_row(
-                SharedString::new_static("Show ping/pong"),
-                SharedString::new_static("Log ping and pong frames; hidden ones are only counted"),
-                Toggle::new(
-                    "websocket-show-control",
-                    "Show ping/pong",
-                    ToggleState::from(self.show_control),
-                )
-                .kind(ToggleKind::Switch)
-                .label_hidden()
-                .on_change(move |state, _window, cx| {
-                    if editor
-                        .update(cx, |editor, cx| {
-                            editor.set_show_control_frames(state.is_selected(), cx)
-                        })
-                        .is_err()
-                    {
-                        // The tab closed under the click.
-                    }
-                })
-                .into_any_element(),
                 cx,
             ))
             .into_any_element()
@@ -2755,3 +2731,7 @@ mod edge_tests;
 #[cfg(test)]
 #[path = "websocket_polish_tests.rs"]
 mod polish_tests;
+
+#[cfg(test)]
+#[path = "websocket_ping_pong_switch_tests.rs"]
+mod ping_pong_switch_tests;
