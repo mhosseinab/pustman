@@ -61,8 +61,8 @@ use api_model::{MASK, VariableKind};
 use gpui::{
     Anchor, AnyElement, AnyView, App, Bounds, Context, DispatchPhase, ElementId, Entity,
     FocusHandle, Focusable, InteractiveElement, IntoElement, MouseExitEvent, MouseMoveEvent,
-    ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, anchored, canvas, deferred,
+    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, anchored, canvas, deferred, point,
 };
 use http_engine::SecretKeyLookup;
 use pustman_actions::environment::EditSecret;
@@ -367,6 +367,10 @@ pub struct VariableHover {
     /// geometry through interior mutability, never `Entity::update` from
     /// `render`/`paint`). [`None`] while no popover is painted.
     popover_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The last pointer position over the hovered placeholder: the apex of the corridor
+    /// a move toward the popover travels through without closing it
+    /// ([`heading_to_popover`]).
+    last_over_placeholder: Rc<Cell<Option<Point<Pixels>>>>,
     /// The editable value field of a plain variable.
     value_input: Entity<TextInput>,
     /// Where the popover's edits land ([`VariableWrites`]); the default writes nowhere.
@@ -415,6 +419,7 @@ impl VariableHover {
             reveal_lookup: None,
             reveal_focus: cx.focus_handle(),
             popover_bounds: Rc::new(Cell::new(None)),
+            last_over_placeholder: Rc::new(Cell::new(None)),
             value_input,
             writes: VariableWrites::default(),
             opened_by_caret: false,
@@ -642,8 +647,18 @@ impl VariableHover {
                 {
                     self.open_hover(&name, cx);
                 }
+                self.last_over_placeholder.set(Some(event.position));
             }
-            None => self.close(cx),
+            None => {
+                let heading = heading_to_popover(
+                    self.last_over_placeholder.get(),
+                    self.popover_bounds.get(),
+                    event.position,
+                );
+                if !heading {
+                    self.close(cx);
+                }
+            }
         }
     }
 
@@ -821,6 +836,7 @@ impl VariableHover {
         self.hovered = None;
         self.opened_by_caret = false;
         self.popover_bounds.set(None);
+        self.last_over_placeholder.set(None);
         self.status_lookup = None;
         self.reveal_lookup = None;
         // The toggle is out of the render tree now; it must leave the tab order with it.
@@ -1062,6 +1078,7 @@ impl VariableHover {
     fn render_pointer_watch(&self, cx: &mut Context<Self>) -> AnyElement {
         let hover = cx.weak_entity();
         let popover_bounds = Rc::clone(&self.popover_bounds);
+        let last_over_placeholder = Rc::clone(&self.last_over_placeholder);
         canvas(
             |_, _, _| {},
             move |field_bounds, _, window, _| {
@@ -1072,7 +1089,12 @@ impl VariableHover {
                     let over_popover = popover_bounds
                         .get()
                         .is_some_and(|popover| popover.contains(&event.position));
-                    if field_bounds.contains(&event.position) || over_popover {
+                    let heading = heading_to_popover(
+                        last_over_placeholder.get(),
+                        popover_bounds.get(),
+                        event.position,
+                    );
+                    if field_bounds.contains(&event.position) || over_popover || heading {
                         return;
                     }
                     if hover.update(cx, |this, cx| this.close(cx)).is_err() {
@@ -1088,6 +1110,35 @@ impl VariableHover {
         .size_full()
         .into_any_element()
     }
+}
+
+/// How far past the popover's top corners the corridor toward it reaches.
+const CORRIDOR_MARGIN_PX: f32 = 8.;
+
+/// Whether a pointer at `at` is on its way from the placeholder (last seen at `from`)
+/// to the popover: inside the triangle from `from` to the popover's top corners, each
+/// widened by [`CORRIDOR_MARGIN_PX`]. A diagonal move toward the popover crosses plain
+/// field text and the gap under the field; neither closes it then.
+fn heading_to_popover(
+    from: Option<Point<Pixels>>,
+    popover: Option<Bounds<Pixels>>,
+    at: Point<Pixels>,
+) -> bool {
+    let (Some(from), Some(popover)) = (from, popover) else {
+        return false;
+    };
+    let margin = px(CORRIDOR_MARGIN_PX);
+    let left = point(popover.left() - margin, popover.top());
+    let right = point(popover.right() + margin, popover.top());
+    let cross = |a: Point<Pixels>, b: Point<Pixels>, c: Point<Pixels>| {
+        f32::from(b.x - a.x) * f32::from(c.y - a.y) - f32::from(b.y - a.y) * f32::from(c.x - a.x)
+    };
+    let d1 = cross(from, left, at);
+    let d2 = cross(left, right, at);
+    let d3 = cross(right, from, at);
+    let has_negative = d1 < 0. || d2 < 0. || d3 < 0.;
+    let has_positive = d1 > 0. || d2 > 0. || d3 > 0.;
+    !(has_negative && has_positive)
 }
 
 impl Render for VariableHover {
@@ -1215,3 +1266,7 @@ mod pointer_leave_tests;
 #[cfg(test)]
 #[path = "variable_hover_popover_tests.rs"]
 mod popover_tests;
+
+#[cfg(test)]
+#[path = "variable_hover_corridor_tests.rs"]
+mod corridor_tests;

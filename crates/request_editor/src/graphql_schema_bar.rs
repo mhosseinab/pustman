@@ -30,21 +30,25 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use api_model::{Auth, SecretValues, VariableKind};
+use api_model::{Auth, GraphQlRequest, HttpRequest, SecretValues, VariableKind};
+use console::{ConsoleStore, record_error_as, record_outcome_as};
 use gpui::{
     AnyElement, AnyWindowHandle, App, Context, ElementId, Global, IntoElement, ParentElement,
     Pixels, Point, Role, SharedString, Task, Window, anchored, deferred,
 };
+use http_engine::graphql;
 use http_engine::graphql::GraphQlSendInput;
 use http_engine::graphql_assist::{self, Hover};
 use http_engine::graphql_schema::{
-    GraphQlSchema, IntrospectionError, introspect_with_raw, parse_introspection,
+    GraphQlSchema, INTROSPECTION_OPERATION, INTROSPECTION_QUERY, Introspection, IntrospectionError,
+    RecordedIntrospection, introspect_recorded, parse_introspection,
 };
-use http_engine::{PipelineError, SendOwner};
+use http_engine::{PipelineError, SendOutcome, SendOwner};
 use pustman_actions::graphql::FetchSchema;
 use storage::LocalStore;
 use time::OffsetDateTime;
 use ui::prelude::*;
+use variables::ScopeStack;
 
 use crate::graphql_editor::GraphQlEditor;
 use crate::graphql_explorer::{SchemaLine, SchemaLineTone};
@@ -104,6 +108,9 @@ pub(crate) struct SchemaBar {
     pending_cache_load: Option<Task<()>>,
     /// The documentation under the pointer in the query editor, and where to show it.
     pub(crate) hover: Option<(Hover, Point<Pixels>)>,
+    /// The query offset the last hover was worked out for: a pointer moving within one
+    /// character asks for nothing new, so the query is not copied on every move.
+    hover_offset: Option<usize>,
 }
 
 impl SchemaBar {
@@ -115,6 +122,7 @@ impl SchemaBar {
             pending_fetch: None,
             pending_cache_load: None,
             hover: None,
+            hover_offset: None,
         }
     }
 }
@@ -198,16 +206,58 @@ fn request_secrets(editor: &GraphQlEditor) -> SecretValues {
     SecretValues::from_values(values)
 }
 
-/// The cache's view of a request: its URL as written and its secret values, or `None`
-/// when a secret is too short to mask — then the key could carry it, so nothing is
-/// cached or read for this request.
-fn cache_key_parts(editor: &GraphQlEditor) -> Option<(String, SecretValues)> {
-    let url = editor.draft().url.clone();
+/// Put a schema fetch in the Console like any send (redacted there): the exchange when
+/// the server answered, else the send's failure. Without a Console nothing is recorded.
+fn record_fetch(
+    outcome: Option<&SendOutcome>,
+    result: &Result<Introspection, IntrospectionError>,
+    request: Option<&HttpRequest>,
+    cx: &mut App,
+) {
+    if cx.try_global::<ConsoleStore>().is_none() {
+        return;
+    }
+    match (outcome, result) {
+        (Some(outcome), _) => record_outcome_as(graphql::PROTOCOL, outcome, cx),
+        (None, Err(IntrospectionError::Send(error))) => {
+            record_error_as(graphql::PROTOCOL, request, error, cx)
+        }
+        (None, _) => {}
+    }
+}
+
+/// The cache's view of a request: its URL with every non-secret `{{variable}}` filled
+/// in ([`cache_url`]) and its secret values, or `None` when a secret is too short to
+/// mask — then the key could carry it, so nothing is cached or read for this request.
+pub(crate) fn cache_key_parts(editor: &GraphQlEditor) -> Option<(String, SecretValues)> {
+    let url = cache_url(&editor.draft().url, editor.scopes());
     let secrets = request_secrets(editor);
     if url.trim().is_empty() || secrets.refused_count() > 0 {
         return None;
     }
     Some((url, secrets))
+}
+
+/// `url` with each placeholder bound to a non-secret variable replaced by its value, so
+/// `{{base}}/graphql` keys one entry per environment. A secret, dynamic or unbound
+/// placeholder stays as written: the key is the same whether or not a secret's value
+/// has loaded yet, and never holds one.
+pub(crate) fn cache_url(url: &str, scopes: &ScopeStack) -> String {
+    let mut keyed = String::with_capacity(url.len());
+    let mut cursor = 0;
+    for span in variables::spans(url, scopes) {
+        let value = scopes
+            .find(&span.name)
+            .filter(|binding| binding.variable.kind == VariableKind::Default)
+            .and_then(|binding| binding.value);
+        if let Some(value) = value {
+            keyed.push_str(url.get(cursor..span.range.start).unwrap_or(""));
+            keyed.push_str(value);
+            cursor = span.range.end;
+        }
+    }
+    keyed.push_str(url.get(cursor..).unwrap_or(""));
+    keyed
 }
 
 /// "just now", "2 min ago", "3 h ago", "4 d ago".
@@ -315,16 +365,25 @@ impl GraphQlEditor {
         let fetched_url = self.draft().url.clone();
         let owner = SendOwner::from(self.query_input().entity_id());
         let installation_key = self.installation_key().map(str::to_string);
+        // What a failed send's Console entry shows: the introspection request as built.
+        let console_request = graphql::to_http_request(&GraphQlRequest {
+            query: INTROSPECTION_QUERY.to_string(),
+            variables: String::new(),
+            operation_name: Some(INTROSPECTION_OPERATION.to_string()),
+            ..self.draft().clone()
+        })
+        .ok();
         let fetch = client.update(cx, |client, cx| {
-            introspect_with_raw(client, owner, input, installation_key, cx)
+            introspect_recorded(client, owner, input, installation_key, cx)
         });
         let store = cx
             .try_global::<GraphQlSchemaStore>()
             .map(|store| store.0.clone());
         self.schema_bar.status = SchemaStatus::Fetching;
         self.schema_bar.hover = None;
+        self.schema_bar.hover_offset = None;
         self.schema_bar.pending_fetch = Some(cx.spawn(async move |this, cx| {
-            let result = fetch.await;
+            let RecordedIntrospection { outcome, result } = fetch.await;
             let fetched_at = OffsetDateTime::now_utc();
             let mut cache_error = None;
             if let (Ok(introspection), Some(store), Some((url, secrets))) =
@@ -346,6 +405,7 @@ impl GraphQlEditor {
             }
             this.update(cx, |editor, cx| {
                 editor.schema_bar.pending_fetch = None;
+                record_fetch(outcome.as_ref(), &result, console_request.as_ref(), cx);
                 if let Some(error) = &cache_error {
                     crate::save::show_toast(
                         window_handle,
@@ -513,15 +573,16 @@ impl GraphQlEditor {
             self.schema_bar.pending_cache_load = None;
             return;
         };
-        let Some((url, secrets)) = cache_key_parts(self) else {
+        let Some((key_url, secrets)) = cache_key_parts(self) else {
             self.schema_bar.pending_cache_load = None;
             return;
         };
+        let url = self.draft().url.clone();
         let read = cx.background_spawn(async move {
             let store = store.lock().ok()?;
             let cached = store
                 .graphql_schemas()
-                .get(&url, &secrets)
+                .get(&key_url, &secrets)
                 .map_err(|error| log::warn!("the cached GraphQL schema is unreadable: {error}"))
                 .ok()??;
             let schema = http_engine::graphql_schema::parse_introspection(
@@ -529,16 +590,20 @@ impl GraphQlEditor {
             )
             .map_err(|error| log::warn!("the cached GraphQL schema does not parse: {error}"))
             .ok()?;
-            Some((schema, url, cached.fetched_at))
+            Some((schema, url, key_url, cached.fetched_at))
         });
         self.schema_bar.pending_cache_load = Some(cx.spawn(async move |this, cx| {
-            let Some((schema, url, fetched_at)) = read.await else {
+            let Some((schema, url, key_url, fetched_at)) = read.await else {
                 return;
             };
             this.update(cx, |editor, cx| {
                 editor.schema_bar.pending_cache_load = None;
-                if editor.schema_bar.pending_fetch.is_none() && editor.draft().url == url {
+                // The URL, or the environment it resolves in, may have changed meanwhile.
+                let current =
+                    editor.draft().url == url && cache_url(&url, editor.scopes()) == key_url;
+                if editor.schema_bar.pending_fetch.is_none() && current {
                     editor.schema_bar.hover = None;
+                    editor.schema_bar.hover_offset = None;
                     editor.set_schema(schema, url, fetched_at, cx);
                 }
             })
@@ -549,10 +614,14 @@ impl GraphQlEditor {
     /// The pointer moved over the query editor: show the documentation of the name
     /// under it, if the schema knows it.
     pub(crate) fn hover_query_at(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let offset = self.query_input().read(cx).offset_for_point(position);
+        if offset.is_some() && offset == self.schema_bar.hover_offset {
+            return;
+        }
+        self.schema_bar.hover_offset = offset;
         let hover = self.schema().and_then(|schema| {
             let area = self.query_input().read(cx);
-            let offset = area.offset_for_point(position)?;
-            graphql_assist::hover(&schema, &area.text(), offset)
+            graphql_assist::hover(&schema, &area.text(), offset?)
         });
         let changed = match (&self.schema_bar.hover, &hover) {
             (Some((shown, _)), Some(next)) => shown != next,
@@ -566,6 +635,7 @@ impl GraphQlEditor {
     }
 
     pub(crate) fn clear_query_hover(&mut self, cx: &mut Context<Self>) {
+        self.schema_bar.hover_offset = None;
         if self.schema_bar.hover.take().is_some() {
             cx.notify();
         }
@@ -659,3 +729,11 @@ mod hover_edit_tests;
 #[cfg(test)]
 #[path = "graphql_schema_bar_cache_key_tests.rs"]
 mod cache_key_tests;
+
+#[cfg(test)]
+#[path = "graphql_schema_bar_console_tests.rs"]
+mod console_tests;
+
+#[cfg(test)]
+#[path = "graphql_schema_bar_cache_url_tests.rs"]
+mod cache_url_tests;

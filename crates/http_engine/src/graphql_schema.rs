@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer};
 use crate::graphql::{GraphQlError, GraphQlSendInput};
 use crate::pipeline::PipelineError;
 use crate::response::ResponseBody;
-use crate::{HttpClient, SendOwner};
+use crate::{HttpClient, SendOutcome, SendOwner};
 
 #[cfg(test)]
 #[path = "graphql_schema_tests.rs"]
@@ -436,21 +436,59 @@ pub fn introspect(
 pub fn introspect_with_raw(
     client: &mut HttpClient,
     owner: SendOwner,
-    mut input: GraphQlSendInput,
+    input: GraphQlSendInput,
     installation_key: Option<String>,
     cx: &mut Context<HttpClient>,
 ) -> Task<Result<Introspection, IntrospectionError>> {
+    let task = introspect_recorded(client, owner, input, installation_key, cx);
+    cx.background_spawn(async move { task.await.result })
+}
+
+/// An introspection's result, with the exchange behind it when the server answered —
+/// what the Console records, so a fetch that fails on the answer can be debugged.
+pub struct RecordedIntrospection {
+    pub outcome: Option<SendOutcome>,
+    pub result: Result<Introspection, IntrospectionError>,
+}
+
+/// [`introspect_with_raw`], also handing back the send's outcome whenever there is one,
+/// whether or not the answer is a schema.
+pub fn introspect_recorded(
+    client: &mut HttpClient,
+    owner: SendOwner,
+    mut input: GraphQlSendInput,
+    installation_key: Option<String>,
+    cx: &mut Context<HttpClient>,
+) -> Task<RecordedIntrospection> {
     input.request.query = INTROSPECTION_QUERY.to_string();
     input.request.variables = String::new();
     input.request.operation_name = Some(INTROSPECTION_OPERATION.to_string());
     let send = match client.send_graphql(owner, input, installation_key, cx) {
         Ok(send) => send,
-        Err(error) => return Task::ready(Err(error.into())),
+        Err(error) => {
+            return Task::ready(RecordedIntrospection {
+                outcome: None,
+                result: Err(error.into()),
+            });
+        }
     };
     cx.background_spawn(async move {
-        let outcome = send.await?;
-        let raw = body_bytes(outcome.response.body)?;
-        let schema = parse_introspection(&raw)?;
-        Ok(Introspection { schema, raw })
+        let outcome = match send.await {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                return RecordedIntrospection {
+                    outcome: None,
+                    result: Err(error.into()),
+                };
+            }
+        };
+        let result = body_bytes(outcome.response.body.clone()).and_then(|raw| {
+            let schema = parse_introspection(&raw)?;
+            Ok(Introspection { schema, raw })
+        });
+        RecordedIntrospection {
+            outcome: Some(outcome),
+            result,
+        }
     })
 }
