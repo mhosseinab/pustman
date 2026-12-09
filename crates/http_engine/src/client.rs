@@ -989,3 +989,7 @@ mod obtain_tests;
 #[cfg(test)]
 #[path = "client_workspace_key_tests.rs"]
 mod workspace_key_tests;
+
+#[cfg(test)]
+#[path = "digest_graphql_stale_tests.rs"]
+mod digest_graphql_stale_tests;
