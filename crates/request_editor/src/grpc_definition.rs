@@ -19,7 +19,7 @@ use gpui::{
     SharedString, Subscription, UniformListScrollHandle, Window, uniform_list,
 };
 use grpc_client::message_shape::{
-    FieldShape, FieldType, MessageShape, Stop, field_children, message_shape,
+    FieldShape, FieldType, MAX_DEPTH, MessageShape, Stop, field_children, message_shape,
 };
 use prost_reflect::MessageDescriptor;
 use ui::prelude::*;
@@ -577,8 +577,10 @@ impl GrpcEditor {
                     );
                 }
                 let expandable_row = *expandable;
+                let tooltip = type_tooltip(type_name, *stop);
                 h_flex()
                     .id(id)
+                    .tooltip(Tooltip::text(tooltip).builder())
                     .role(Role::TreeItem)
                     .when(*expandable, |row| row.aria_expanded(*expanded))
                     .aria_label(SharedString::from(format!(
@@ -640,6 +642,21 @@ impl GrpcEditor {
     }
 }
 
+/// The row's tooltip: the whole type name (the cell truncates it), and why a type
+/// whose fields are not offered stops there.
+pub(super) fn type_tooltip(type_name: &str, stop: Option<Stop>) -> String {
+    match stop {
+        None => type_name.to_string(),
+        Some(Stop::Recursive) => {
+            format!("{type_name} — contains itself, so its fields are not expanded again here")
+        }
+        Some(Stop::DepthLimit) => format!(
+            "{type_name} — nested {MAX_DEPTH} levels deep; the table stops expanding there \
+             to stay readable"
+        ),
+    }
+}
+
 /// The hint drawn after a message type whose fields are not offered.
 fn stop_hint(stop: Stop) -> &'static str {
     match stop {
@@ -688,3 +705,7 @@ fn empty_note(text: &'static str, cx: &mut Context<GrpcEditor>) -> AnyElement {
 #[cfg(test)]
 #[path = "grpc_definition_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "grpc_definition_tooltip_tests.rs"]
+mod tooltip_tests;

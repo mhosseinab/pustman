@@ -44,7 +44,8 @@ use api_model::{
 };
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, ElementId, Entity, FocusHandle,
-    Focusable, IntoElement, ParentElement, Render, Role, SharedString, Subscription, Task, Window,
+    Focusable, IntoElement, ParentElement, Render, Role, SharedString, Subscription, Task,
+    WeakEntity, Window,
 };
 use gpui_tokio::Tokio;
 use grpc_client::descriptors::{MethodInfo, MethodKind};
@@ -118,6 +119,18 @@ pub const GRPC_METHOD_PICKER_SELECTOR: &str = "grpc-method-picker";
 pub const GRPC_USE_EXAMPLE_SELECTOR: &str = "grpc-use-example";
 /// The debug selector of the Invoke button.
 pub const GRPC_INVOKE_SELECTOR: &str = "grpc-invoke";
+
+/// Test hook: the "Plaintext" flag beside Invoke while the call goes without TLS.
+pub const GRPC_PLAINTEXT_FLAG_SELECTOR: &str = "grpc-plaintext-flag";
+
+/// Whether `request` goes out without TLS: an `http://`/`grpc://` target, or a bare
+/// `host:port` with TLS off.
+pub fn is_plaintext(request: &GrpcRequest) -> bool {
+    match request.target.trim().split_once("://") {
+        Some((scheme, _)) => matches!(scheme, "http" | "grpc"),
+        None => !request.tls,
+    }
+}
 /// The debug selector of the method picker's trigger.
 pub const GRPC_METHOD_TRIGGER_SELECTOR: &str = "grpc-method-trigger";
 
@@ -164,6 +177,10 @@ pub struct GrpcEditor {
     /// The last generated example: a message still equal to it is replaced when another
     /// method is picked; a hand-edited one is kept.
     last_example: Option<String>,
+    /// "Use example message" is asking before it replaces a hand-edited message.
+    example_confirm_open: bool,
+    example_button_focus: FocusHandle,
+    example_cancel_focus: FocusHandle,
     message_error: Option<MessageError>,
     deadline_error: Option<SharedString>,
     inline_error: Option<InlineError>,
@@ -662,6 +679,9 @@ impl GrpcEditor {
             picker: None,
             picker_focus: cx.focus_handle().tab_stop(true),
             last_example: None,
+            example_confirm_open: false,
+            example_button_focus: cx.focus_handle().tab_stop(true),
+            example_cancel_focus: cx.focus_handle().tab_stop(true),
             message_error: None,
             deadline_error: None,
             inline_error: None,
@@ -1127,6 +1147,39 @@ impl GrpcEditor {
             .and_then(|method| web_refusal(self.transport(), method.kind))
     }
 
+    /// The persistent flag beside Invoke while this request goes without TLS, as HTTP's
+    /// "TLS verification off" badge: the setting lives in another tab, the risk here.
+    fn render_plaintext_flag(&self) -> Option<AnyElement> {
+        if !is_plaintext(&self.draft) {
+            return None;
+        }
+        Some(
+            h_flex()
+                .id(ElementId::Name(SharedString::new_static(
+                    GRPC_PLAINTEXT_FLAG_SELECTOR,
+                )))
+                .debug_selector(|| GRPC_PLAINTEXT_FLAG_SELECTOR.to_string())
+                .flex_none()
+                .role(Role::Status)
+                .aria_label(SharedString::new_static(
+                    "Warning: this call goes without TLS, unencrypted",
+                ))
+                .tooltip(
+                    Tooltip::text(SharedString::new_static(
+                        "TLS is off for this request: the call and its metadata go unencrypted \
+                     over plaintext HTTP/2",
+                    ))
+                    .builder(),
+                )
+                .child(
+                    Badge::new(SharedString::new_static("Plaintext"))
+                        .severity(Severity::Warning)
+                        .icon(IconName::TriangleAlert),
+                )
+                .into_any_element(),
+        )
+    }
+
     fn set_tls(&mut self, tls: bool, cx: &mut Context<Self>) {
         if self.draft.tls == tls {
             return;
@@ -1182,6 +1235,72 @@ impl GrpcEditor {
         self.draft_edited(cx);
     }
 
+    /// The "Use example message" button: a hand-edited message is replaced only once
+    /// the user confirms; an empty one, or the last example, is replaced at once.
+    pub fn request_example(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let message = self.message_input.read(cx).text();
+        let hand_edited =
+            !message.trim().is_empty() && self.last_example.as_deref() != Some(message.as_str());
+        if hand_edited && self.input_descriptor().is_some() {
+            self.example_confirm_open = true;
+            window.focus(&self.example_cancel_focus, cx);
+            cx.notify();
+        } else {
+            self.generate_example(cx);
+        }
+    }
+
+    pub fn is_example_confirm_open(&self) -> bool {
+        self.example_confirm_open
+    }
+
+    /// Answer the example confirm: `replace` fills the example; either way focus goes
+    /// back to the button.
+    pub fn answer_example_confirm(
+        &mut self,
+        replace: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.example_confirm_open {
+            return;
+        }
+        self.example_confirm_open = false;
+        if replace {
+            self.generate_example(cx);
+        }
+        window.focus(&self.example_button_focus, cx);
+        cx.notify();
+    }
+
+    fn render_example_confirm(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        if !self.example_confirm_open {
+            return None;
+        }
+        let confirm = cx.entity().downgrade();
+        let cancel = confirm.clone();
+        let answer =
+            |editor: &WeakEntity<Self>, replace: bool, window: &mut Window, cx: &mut App| {
+                // An error means the tab closed under the popover.
+                editor
+                    .update(cx, |editor, cx| {
+                        editor.answer_example_confirm(replace, window, cx)
+                    })
+                    .ok();
+            };
+        Some(
+            ConfirmPopover::new(
+                "grpc-example-confirm",
+                "Replace the message with an example? Your edits are lost.",
+                "Replace",
+                self.example_cancel_focus.clone(),
+                move |window, cx| answer(&confirm, true, window, cx),
+                move |window, cx| answer(&cancel, false, window, cx),
+            )
+            .anchor(cx),
+        )
+    }
+
     /// "Use example message": fill the editor with an example of the input type.
     pub fn generate_example(&mut self, cx: &mut Context<Self>) {
         let Some(descriptor) = self.input_descriptor() else {
@@ -1210,6 +1329,10 @@ impl GrpcEditor {
     }
 
     fn handle_cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.example_confirm_open {
+            self.answer_example_confirm(false, window, cx);
+            return;
+        }
         if self.picker.is_some() {
             self.close_picker(window, cx);
             return;
@@ -1565,6 +1688,7 @@ impl GrpcEditor {
                     .size(LabelSize::Small)
                     .color(Color::Muted)
             }))
+            .children(self.render_plaintext_flag())
             .child(
                 div()
                     .debug_selector(|| GRPC_INVOKE_SELECTOR.to_string())
@@ -1797,17 +1921,19 @@ impl GrpcEditor {
                     .children(stream_controls)
                     .child(definition_toggle)
                     .child(
-                        div().debug_selector(|| GRPC_USE_EXAMPLE_SELECTOR.to_string()).child(Button::new(
+                        div().relative().debug_selector(|| GRPC_USE_EXAMPLE_SELECTOR.to_string()).child(Button::new(
                             "grpc-use-example",
                             SharedString::new_static("Use example message"),
                         )
                         .size(ButtonSize::Compact)
+                        .focus_handle(self.example_button_focus.clone())
                         .tooltip(Tooltip::text(
                             "Replace the message with an example of the method's input type",
                         ))
                         .on_click(
-                            cx.listener(|this, _event, _window, cx| this.generate_example(cx)),
-                        )),
+                            cx.listener(|this, _event, window, cx| this.request_example(window, cx)),
+                        ))
+                        .children(self.render_example_confirm(cx)),
                     ),
             )
             .child(
@@ -2213,3 +2339,11 @@ mod streaming_vars_tests;
 #[cfg(test)]
 #[path = "grpc_load_timeout_tests.rs"]
 mod load_timeout_tests;
+
+#[cfg(test)]
+#[path = "grpc_plaintext_flag_tests.rs"]
+mod plaintext_flag_tests;
+
+#[cfg(test)]
+#[path = "grpc_example_confirm_tests.rs"]
+mod example_confirm_tests;
