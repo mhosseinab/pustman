@@ -18,6 +18,10 @@ use api_model::{
 #[path = "import_format_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "import_format_message_tests.rs"]
+mod message_tests;
+
 /// The formats the Import action reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImportFormat {
@@ -45,10 +49,13 @@ pub(crate) const EXPECTED_FORMATS: &str = "expected a Postman collection (info._
      OpenAPI 3.x document (openapi: 3.*) or a Swagger 2.0 document (swagger: \"2.0\"), \
      as JSON or YAML";
 
-/// What a file matching no accepted format is told.
+/// What a file matching no accepted format is told. The short verdict leads, so the
+/// toast's truncated line still says what is wrong; the full list follows for the
+/// tooltip.
 pub(crate) fn unknown_format_message(label: &str) -> String {
     format!(
-        "Could not import {label}: the file is not a format Pustman imports — {EXPECTED_FORMATS}."
+        "Could not import {label}: it is not a Postman, OpenAPI or Swagger file — \
+         {EXPECTED_FORMATS}."
     )
 }
 
