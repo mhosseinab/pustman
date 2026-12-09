@@ -754,6 +754,8 @@ impl GraphQlEditor {
         }
         self.draft.query = self.query_input.read(cx).text();
         self.query_beautify_error = None;
+        // The card described the text under the pointer before this edit.
+        self.clear_query_hover(cx);
         self.operation_names = graphql::operation_names(&self.draft.query);
         // With several operations the server needs a name: keep the chosen one while
         // the document still has it, else the first. With one or none it is implied.

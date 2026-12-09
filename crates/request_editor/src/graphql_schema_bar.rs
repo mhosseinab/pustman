@@ -651,3 +651,7 @@ impl GraphQlEditor {
 #[cfg(test)]
 #[path = "graphql_schema_bar_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "graphql_schema_bar_hover_edit_tests.rs"]
+mod hover_edit_tests;
