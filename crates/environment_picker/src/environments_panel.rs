@@ -437,12 +437,23 @@ impl Panel for EnvironmentsPanel {
     }
 }
 
-/// The names creates have handed out this session: a create's name is unique against
-/// these as well as the listed environments, which only learn of a new file once the
-/// workspace is re-read — so two quick creates, from the sidebar and the menu alike,
-/// never pick the same name.
+/// The names creates have handed out, per workspace folder, that the listed environments
+/// have not shown yet: a create's name is unique against these as well as the listing,
+/// which only learns of a new file once the workspace is re-read — so two quick creates,
+/// from the sidebar and the menu alike, never pick the same name. A name leaves once the
+/// listing shows it, so renaming the new environment frees its name for the next create.
 #[derive(Default)]
-struct ReservedNames(Vec<String>);
+struct ReservedNames(BTreeMap<PathBuf, Vec<String>>);
+
+impl ReservedNames {
+    /// The names still reserved in `root` once the ones `listed` already shows are
+    /// dropped.
+    fn pending(&mut self, root: &Path, listed: &[String]) -> &mut Vec<String> {
+        let reserved = self.0.entry(root.to_path_buf()).or_default();
+        reserved.retain(|name| !listed.contains(name));
+        reserved
+    }
+}
 
 impl gpui::Global for ReservedNames {}
 
@@ -470,7 +481,7 @@ pub fn create_environment(
         );
         return None;
     };
-    let mut taken: Vec<String> = cx
+    let taken: Vec<String> = cx
         .try_global::<SelectorInputs>()
         .map(|inputs| {
             inputs
@@ -480,9 +491,13 @@ pub fn create_environment(
                 .collect()
         })
         .unwrap_or_default();
-    taken.extend(cx.default_global::<ReservedNames>().0.iter().cloned());
-    let name = unique_name(&taken);
-    cx.default_global::<ReservedNames>().0.push(name.clone());
+    let reserved = cx.default_global::<ReservedNames>().pending(&root, &taken);
+    let name = {
+        let mut taken_or_reserved = taken;
+        taken_or_reserved.extend(reserved.iter().cloned());
+        unique_name(&taken_or_reserved)
+    };
+    reserved.push(name.clone());
     let environment = Environment {
         id: ItemId::new(),
         name: name.clone(),
@@ -491,6 +506,7 @@ pub fn create_environment(
     };
     let task = cx.spawn(async move |cx| {
         let name = environment.name.clone();
+        let reserved_in = root.clone();
         let written = cx
             .background_executor()
             .spawn(async move {
@@ -509,9 +525,10 @@ pub fn create_environment(
             }
             Err(error) => {
                 // The name was never used; the next create may take it.
-                cx.default_global::<ReservedNames>()
-                    .0
-                    .retain(|reserved| *reserved != name);
+                if let Some(reserved) = cx.default_global::<ReservedNames>().0.get_mut(&reserved_in)
+                {
+                    reserved.retain(|reserved| *reserved != name);
+                }
                 announce(
                     &workspace,
                     format!("{name} could not be created — {error}"),
@@ -611,3 +628,7 @@ fn dispatch_button(
             .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)),
     )
 }
+
+#[cfg(test)]
+#[path = "environments_panel_reserved_names_tests.rs"]
+mod reserved_names_tests;
