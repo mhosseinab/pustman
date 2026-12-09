@@ -286,6 +286,10 @@ pub struct ResolvedRequest {
     /// credential like `Authorization` does, so a redirect hop to another origin drops
     /// them (`reqwest_transport`).
     pub auth_header_names: Vec<String>,
+    /// Whether the auth put its credential into the body (OAuth 1.0's form-body
+    /// placement). A 307/308 replays the body as it is, so `reqwest_transport` does not
+    /// follow such a redirect to another origin.
+    pub auth_in_body: bool,
 }
 
 impl ResolvedRequest {
@@ -314,6 +318,7 @@ impl ResolvedRequest {
             body,
             settings,
             auth_header_names: Vec::new(),
+            auth_in_body: false,
         })
     }
 }
@@ -332,6 +337,7 @@ impl fmt::Debug for ResolvedRequest {
             .field("body", &BodyForDebug(&self.body))
             .field("settings", &self.settings)
             .field("auth_header_names", &self.auth_header_names)
+            .field("auth_in_body", &self.auth_in_body)
             .finish()
     }
 }
