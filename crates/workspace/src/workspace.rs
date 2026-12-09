@@ -64,6 +64,7 @@ pub const WORKSPACE_CONTEXT: &str = "Workspace";
 // close — the platform's and the app's own — lands on `Workspace::close_window` and its
 // save-then-close flush.
 pub use pustman_actions::window::CloseWindow;
+use pustman_actions::window::{FocusNext, FocusPrevious};
 
 /// The window shell (PRD §3): docks at the left and bottom edges, the center pane
 /// between them, and the status bar along the bottom.
@@ -239,6 +240,17 @@ impl Workspace {
             .update(cx, |pane, cx| pane.activate_previous_tab(cx));
     }
 
+    /// Tab: GPUI does not walk tab stops by itself, so the window root answers it.
+    /// Deeper key contexts and key-down listeners that handle Tab still win.
+    fn focus_next(&mut self, _: &FocusNext, window: &mut Window, cx: &mut Context<Self>) {
+        self.modal_layer.move_focus(true, window, cx);
+    }
+
+    /// Shift-Tab: the reverse of [`Self::focus_next`].
+    fn focus_previous(&mut self, _: &FocusPrevious, window: &mut Window, cx: &mut Context<Self>) {
+        self.modal_layer.move_focus(false, window, cx);
+    }
+
     /// Alt+letter: open the title bar's menu with that access letter. Answered here, on
     /// the root every focused element sits under; the bar is a sibling of the content.
     fn open_application_menu(
@@ -365,6 +377,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::save))
             .on_action(cx.listener(Self::save_all))
             .on_action(cx.listener(Self::close_window))
+            .on_action(cx.listener(Self::focus_next))
+            .on_action(cx.listener(Self::focus_previous))
             .on_action(cx.listener(Self::open_application_menu))
             // Before any key or press can move the keyboard into the title bar, the bar
             // learns the user's working context — what its menus act on.

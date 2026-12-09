@@ -36,6 +36,9 @@ pub struct Scope {
 /// What a name resolves to: the variable that won and the value it carries.
 #[derive(Clone, Copy)]
 pub struct Binding<'a> {
+    /// The scope the winning variable lives in. A secret's keychain entry is named by
+    /// scope, so this is how a caller finds the entry the send resolves from.
+    pub kind: ScopeKind,
     /// The narrowest enabled variable with this name.
     pub variable: &'a Variable,
     /// The value it resolves to: its local value when the caller supplied one, else its
@@ -51,6 +54,7 @@ impl fmt::Debug for Binding<'_> {
             VariableKind::Default => self.value,
         };
         f.debug_struct("Binding")
+            .field("kind", &self.kind)
             .field("variable", &self.variable)
             .field("value", &value)
             .finish()
@@ -129,12 +133,15 @@ impl ScopeStack {
     /// Disabled variables are ignored: a disabled name in a narrow scope does not shadow
     /// a wider one. Within one scope the first enabled variable with the name wins.
     pub fn find(&self, name: &str) -> Option<Binding<'_>> {
-        let variable = self
-            .scopes
-            .iter()
-            .flat_map(|scope| &scope.variables)
-            .find(|variable| variable.enabled && variable.key == name)?;
+        let (kind, variable) = self.scopes.iter().find_map(|scope| {
+            scope
+                .variables
+                .iter()
+                .find(|variable| variable.enabled && variable.key == name)
+                .map(|variable| (scope.kind, variable))
+        })?;
         Some(Binding {
+            kind,
             variable,
             value: self.value_of(variable),
         })

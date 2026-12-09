@@ -23,6 +23,8 @@
       "cmd-alt-o": "workspace::OpenRecent",
       "cmd-tab": "workspace::NextTab",
       "cmd-shift-tab": "workspace::PreviousTab",
+      "tab": "window::FocusNext",
+      "shift-tab": "window::FocusPrevious",
       "cmd-alt-c": "workspace::ToggleConsole",
       "cmd-\\": "workspace::ToggleSidebar",
       "cmd-shift-p": "palette::Toggle",
