@@ -421,8 +421,8 @@ impl GraphQlEditor {
         Self::opened_from_history(request, OpenedFromHistory::new(Some(origin)), window, cx)
     }
 
-    /// A tab opened from a GraphQL History row that recorded no folder: never bound and
-    /// asked before it connects, as [`crate::RequestEditor::from_unkeyed_history`].
+    /// A tab opened from a GraphQL History row that recorded no folder: bound to the
+    /// open workspace, as [`crate::RequestEditor::from_unkeyed_history`].
     pub fn from_unkeyed_history(
         request: GraphQlRequest,
         window: &mut Window,

@@ -421,8 +421,8 @@ impl SocketIoEditor {
         }
     }
 
-    /// A tab opened from a session History row that recorded no folder: asked about
-    /// before it binds, as `RequestEditor::from_unkeyed_history`.
+    /// A tab opened from a session History row that recorded no folder: bound to the
+    /// open workspace, as `RequestEditor::from_unkeyed_history`.
     pub fn from_unkeyed_history(
         request: SocketIoRequest,
         window: &mut Window,

@@ -368,7 +368,7 @@ This is the core differentiator. Every protocol produces the same three artifact
 | ID | Requirement | Pri | Src |
 | --- | --- | --- | --- |
 | REQ-HIST-01 | Every send is recorded in the local store with its timestamp, protocol, method/target, status and duration, grouped by day. History is per workspace. | P0 | [K][O REQ-MIG-02] |
-| REQ-HIST-02 | Opening a history entry restores the request as it was **before variable resolution** and shows the stored response summary. Bodies are stored up to 1 MB by default (configurable; 0 disables). | P0 | [D] |
+| REQ-HIST-02 | Opening a history entry restores the request as it was **before variable resolution** and shows the stored response summary. The reopened request resolves the open workspace's variables and keychain secrets when it was recorded in that workspace or recorded no workspace; one recorded in another workspace asks before it connects. Bodies are stored up to 1 MB by default (configurable; 0 disables). | P0 | [D] |
 | REQ-HIST-03 | Secrets are redacted before storage (Authorization, cookies, secret variable values, OAuth tokens). | P0 | [AGENTS.md Security] |
 | REQ-HIST-04 | Search history, save an entry to a collection, delete entries, clear all, and a retention setting (default 30 days). | P0 | [K] |
 

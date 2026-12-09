@@ -65,14 +65,21 @@
 //! recorded in, never by the rule above. Each send records, beside its history row, the
 //! [`workspace_key`] of the workspace its editor is bound to (none when unbound), and
 //! the tab opened from that row ([`RequestEditor::from_history`]) carries that key and
-//! the request id it was recorded under. It binds to the open workspace only when the
-//! workspace's key is that same key, and then resolves its globals and active
-//! environment; the keychain and the collection's scope it gets only when, in addition,
-//! the snapshot held the recorded request at the URL and settings the tab opened with,
-//! when it bound. A row with no key (recorded before the key was, or from an unbound
-//! tab), or a key of another folder — a crafted folder holding the same `pustman.json`
+//! the request id it was recorded under. When the open workspace's key is that same key
+//! the tab binds in full, exactly as a fresh tab does: globals, active environment,
+//! keychain, installation key and restore key — whether its request was saved, unsaved
+//! or has moved since — plus the collection's scope when the snapshot holds the recorded
+//! request. A row with no key (recorded before the key was, or from an unbound tab)
+//! binds the same way to whichever workspace is open, with no prompt. Why: every History
+//! row was recorded locally by this app from a request the user wrote, and the URL it
+//! sends to shows in the tab before Send, so the URL-and-settings match the restored-tab
+//! rule above needs would only strip the keychain from the user's own Untitled or edited
+//! requests. A key of another folder — a crafted folder holding the same `pustman.json`
 //! id and request included, since the key binds the canonical path — leaves the tab
-//! unbound, its `{{variables}}` literal.
+//! unbound, its `{{variables}}` literal, until the user confirms the Connect below. With
+//! no workspace open there is nothing to bind: the tab stays literal, and binds by this
+//! rule once a workspace opens. [`WiredEditor::bind`] and [`WiredEditor::resolves_as`]
+//! are the one place this is decided, for every editor kind and every re-apply.
 //!
 //! With two windows, binding follows the one app-wide open workspace, not the window a
 //! tab sits in: a History tab in a window whose own folder differs binds, or not, by the
@@ -128,11 +135,10 @@
 //! folder open before — names another folder's request, so it stays unbound and its
 //! notice says why, with no Connect.
 //!
-//! "Names a workspace" includes every History tab, keyed or not — a row
-//! with no key still came from wherever it was sent — and any tab the wire once kept
-//! unbound for one of those reasons: the reason ([`KeptUnbound`]) sticks to the tab and
-//! is saved with its draft, so a restart cannot turn it into a connectable plain tab. A
-//! History tab with no key does not bind as a fresh tab either. The Connect itself goes
+//! "Names a workspace" includes every History tab the open folder does not bind, and any
+//! tab the wire once kept unbound for one of those reasons: the reason ([`KeptUnbound`])
+//! sticks to the tab and is saved with its draft, so a restart cannot turn it into a
+//! connectable plain tab. The Connect itself goes
 //! through `request_editor`'s confirm dialog, which names the workspace, the host the
 //! draft sends to and its risky settings as they are at the click; [`connect`] answers
 //! whether it bound, and binds nothing when another workspace has opened since the
@@ -143,10 +149,10 @@
 //! folder binds at once, as above. A row recorded in another folder is offered a Connect
 //! naming its History reason, and History opens the confirm as the tab opens; Connect
 //! binds it — the keychain included, the consent being the user's — and Cancel leaves
-//! the notice and its Connect. `Decision:` a row with no recorded key has an unknown
-//! origin, so it is asked about the same way, never bound silently. A restored tab saved
-//! with the History marker and no key keeps the old rule — unbound, no Connect — so a
-//! relaunch does not ask again.
+//! the notice and its Connect. A row with no recorded key binds at once (the History rule
+//! above). A restored tab saved with the History marker and no key — one that never
+//! bound before the restart — keeps the old rule, unbound with no Connect, since its
+//! History origin is no longer known.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -678,15 +684,15 @@ impl WiredKind for GrpcEditor {
 /// One request editor and the workspace it belongs to (module docs): `None` until a
 /// workspace whose snapshot holds its request at the URL and settings its draft has
 /// opens — or, for an editor built as a fresh request (`built_fresh`) that still is one,
-/// until any workspace opens.
+/// or a History tab with no recorded folder, until any workspace opens.
 struct WiredEditor {
     editor: EditorHandle,
     workspace: Option<WorkspaceIdentity>,
     built_fresh: bool,
     /// Set for a tab opened from History with a recorded folder (module docs).
     history: Option<HistoryTab>,
-    /// Whether History opened it this session, keyed or not: the user is asked about it
-    /// (module docs).
+    /// Whether History opened it this session, keyed or not: with no key it binds to any
+    /// open folder, and a keyed one another folder holds is asked about (module docs).
     from_history: bool,
     /// The workspace key a restored tab's draft was saved bound to (module docs).
     restored_key: Option<String>,
@@ -698,13 +704,9 @@ struct WiredEditor {
 /// A tab opened from History, as the wire binds it (module docs).
 struct HistoryTab {
     origin: HistoryOrigin,
-    /// Whether the workspace it bound to held its recorded request at the URL and
-    /// settings it opened with: only then does it resolve the keychain and the
-    /// collection's scope. Decided once, when it binds.
+    /// Whether the workspace it bound to holds its recorded request, at any URL: then it
+    /// resolves against that request's collection. Decided once, when it binds.
     recorded_here: bool,
-    /// Whether the user connected it through the confirm (module docs): their consent
-    /// gives it the keychain too, as it does any connected tab.
-    connected: bool,
 }
 
 impl WiredEditor {
@@ -715,10 +717,13 @@ impl WiredEditor {
             let may_bind = match &mut self.history {
                 Some(history) => {
                     let same_folder = open.is_keyed(&history.origin.installation_key);
-                    history.recorded_here = same_folder
-                        && open.requests.get(&history.origin.recorded_id) == Some(&draft.target);
+                    history.recorded_here =
+                        same_folder && open.requests.contains_key(&history.origin.recorded_id);
                     same_folder
                 }
+                // A row with no key binds to whichever folder is open once its key is
+                // known, so it gets the keychain and a restore key (module docs).
+                None if self.from_history => open.key.is_some(),
                 None => {
                     (self.built_fresh && draft.fresh && self.kept_unbound.is_none())
                         || open.requests.get(&draft.id) == Some(&draft.target)
@@ -783,13 +788,12 @@ impl WiredEditor {
         WorkspaceConnect::Unavailable { workspace, kind }
     }
 
-    /// The request id whose collection this bound editor resolves against, and whether
-    /// it may resolve the keychain (module docs); `draft_id` is its draft's id.
-    fn resolves_as(&self, draft_id: ItemId) -> (ItemId, bool) {
+    /// The request id whose collection this bound editor resolves against (module
+    /// docs); `draft_id` is its draft's id. Every bound editor resolves the keychain.
+    fn resolves_as(&self, draft_id: ItemId) -> ItemId {
         match &self.history {
-            Some(history) if history.recorded_here => (history.origin.recorded_id, true),
-            Some(history) => (draft_id, history.connected),
-            None => (draft_id, true),
+            Some(history) if history.recorded_here => history.origin.recorded_id,
+            _ => draft_id,
         }
     }
 }
@@ -1178,7 +1182,6 @@ fn wire_new_editor<E: WiredKind>(editor: &mut E, cx: &mut Context<E>) {
         history: editor.wired_history().map(|origin| HistoryTab {
             origin: origin.clone(),
             recorded_here: false,
-            connected: false,
         }),
         restored_key: editor.restored_key().map(str::to_string),
         kept_unbound: editor.kept_unbound(),
@@ -1186,7 +1189,7 @@ fn wire_new_editor<E: WiredKind>(editor: &mut E, cx: &mut Context<E>) {
     };
     let open = cx.global::<ScopeWiring>().open.clone();
     let bound = open.as_ref().is_some_and(|open| wired.bind(&draft, open));
-    let (scope_request, with_secrets) = wired.resolves_as(draft.id);
+    let scope_request = wired.resolves_as(draft.id);
     let offer = open
         .as_ref()
         .filter(|_| !bound)
@@ -1199,7 +1202,7 @@ fn wire_new_editor<E: WiredKind>(editor: &mut E, cx: &mut Context<E>) {
     let Some(open) = open.filter(|_| bound) else {
         return;
     };
-    let binding = binding_for(&open, scope_request, with_secrets, cx);
+    let binding = binding_for(&open, scope_request, cx);
     editor.wire(binding, cx);
 }
 
@@ -1812,7 +1815,7 @@ fn apply(cx: &mut App) {
         .map(|editor| (editor.entity_id(), editor.draft_binding(cx)))
         .collect();
     let mut offers: HashMap<EntityId, WorkspaceConnect> = HashMap::new();
-    let bound: HashMap<EntityId, (ItemId, bool)> = cx
+    let bound: HashMap<EntityId, ItemId> = cx
         .global_mut::<ScopeWiring>()
         .editors
         .iter_mut()
@@ -1829,9 +1832,7 @@ fn apply(cx: &mut App) {
         .collect();
     for editor in editors {
         let binding = match bound.get(&editor.entity_id()) {
-            Some(&(scope_request, with_secrets)) => {
-                binding_for(&open, scope_request, with_secrets, cx)
-            }
+            Some(&scope_request) => binding_for(&open, scope_request, cx),
             None => {
                 EditorBinding::unbound_with(offers.remove(&editor.entity_id()).unwrap_or_default())
             }
@@ -1840,15 +1841,10 @@ fn apply(cx: &mut App) {
     }
 }
 
-/// What an editor bound to `open` gets, resolving as `scope_request` and reading the
-/// keychain only `with_secrets` ([`WiredEditor::resolves_as`]).
-fn binding_for(
-    open: &OpenScopes,
-    scope_request: ItemId,
-    with_secrets: bool,
-    cx: &App,
-) -> EditorBinding {
-    let (scopes, sources) = scopes_for(open, scope_request, with_secrets, cx);
+/// What an editor bound to `open` gets, resolving as `scope_request`
+/// ([`WiredEditor::resolves_as`]).
+fn binding_for(open: &OpenScopes, scope_request: ItemId, cx: &App) -> EditorBinding {
+    let (scopes, sources) = scopes_for(open, scope_request, cx);
     EditorBinding {
         scopes,
         sources,
@@ -1862,7 +1858,7 @@ fn binding_for(
             })
             .collect(),
         installation_key: open.key.clone(),
-        restore_binding: open.key.clone().filter(|_| with_secrets),
+        restore_binding: open.key.clone(),
         connect: WorkspaceConnect::None,
     }
 }
@@ -1888,9 +1884,6 @@ fn connect(editor: EntityId, identity: &WorkspaceIdentity, cx: &mut App) -> bool
     };
     if !wired.may_connect() {
         return false;
-    }
-    if let Some(history) = wired.history.as_mut() {
-        history.connected = true;
     }
     wired.workspace = Some(identity.clone());
     apply(cx);
@@ -2059,14 +2052,9 @@ fn active_environment_name(open: &OpenScopes) -> Option<String> {
 }
 
 /// The scopes one request resolves against — globals, its collection, the active
-/// environment — and where its secrets come from: the keychain only `with_secrets`,
-/// nowhere otherwise (module docs).
-fn scopes_for(
-    open: &OpenScopes,
-    request_id: ItemId,
-    with_secrets: bool,
-    cx: &App,
-) -> (ScopeStack, SecretSources) {
+/// environment — and where its secrets come from: the open workspace's keychain entries
+/// (module docs).
+fn scopes_for(open: &OpenScopes, request_id: ItemId, cx: &App) -> (ScopeStack, SecretSources) {
     let mut layers: Vec<(ScopeKind, &EditTarget)> = Vec::new();
     if let Some(globals) = &open.globals {
         layers.push((ScopeKind::Global, globals));
@@ -2118,7 +2106,7 @@ fn scopes_for(
         scopes.set_local_value(&name, &value);
     }
     let sources = match (secret_values::store(cx), open.key.clone()) {
-        (Some(store), Some(workspace_key)) if with_secrets => {
+        (Some(store), Some(workspace_key)) => {
             // Read at call time, not captured as a snapshot: the closure outlives
             // the wiring that built it — the `UnresolvedSecret` panel re-checks a failed
             // send's own inputs after a save has added keys.

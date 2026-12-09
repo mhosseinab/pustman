@@ -62,7 +62,7 @@ pub fn open_entry(
 /// `installation_key` (`None`: none known, as for every row recorded before #334). With a
 /// key the tab is built by [`RequestEditor::from_history`], carrying that key and the
 /// request id it was recorded under, so the scope wire can tell whether the folder open
-/// now is the one it was sent from; without one it is a plain tab, as before.
+/// now is the one it was sent from; without one it binds to whichever folder is open.
 pub fn open_entry_recorded_in(
     entry: &HistoryEntry,
     installation_key: Option<&str>,
@@ -202,7 +202,7 @@ pub fn open_entry_recorded_in(
 
     let editor = cx.new(|cx| match origin {
         Some(origin) => RequestEditor::from_history(request, origin, window, cx),
-        // A row with no folder came from wherever it was sent: the wire asks first.
+        // A row with no folder binds to the open folder (`pustman::scope_wiring`).
         None => RequestEditor::from_unkeyed_history(request, window, cx),
     });
     editor.update(cx, |editor, cx| {

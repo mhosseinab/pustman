@@ -440,9 +440,8 @@ impl RequestEditor {
         Self::opened_from_history(request, OpenedFromHistory::new(Some(origin)), window, cx)
     }
 
-    /// A tab opened from a History row that recorded no folder (REQ-HIST-02): its origin
-    /// is unknown, so the wire never binds it on its own; History asks the user to
-    /// connect it through the confirm (`workspace_connect`).
+    /// A tab opened from a History row that recorded no folder (REQ-HIST-02): the wire
+    /// binds it to whichever workspace is open, with no prompt (`pustman::scope_wiring`).
     pub fn from_unkeyed_history(
         request: HttpRequest,
         window: &mut Window,
