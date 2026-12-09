@@ -656,33 +656,36 @@ pub(crate) fn delete_work(
             .push(format!("its local values were not removed — {error}")),
     }
 
-    let secret_keys: Vec<&str> = environment
+    // Every variable's entry, not only the ones marked secret now: a variable that was
+    // secret once and turned plain keeps its old keychain entry until it is removed.
+    let has_secrets = environment
         .variables
         .iter()
-        .filter(|variable| variable.kind == VariableKind::Secret)
-        .map(|variable| variable.key.as_str())
-        .collect();
-    if !secret_keys.is_empty() {
-        match secret_store {
-            None => deleted.problems.push(format!(
-                "its secret values were not removed — {}",
-                secret_values::NOT_CONNECTED
-            )),
-            Some(secret_store) => {
-                let mut failed = Vec::new();
-                for key in secret_keys {
-                    match remove_secret(secret_store, workspace_id, &scope_id, key) {
-                        Ok(true) => deleted.secrets_removed += 1,
-                        Ok(false) => {}
-                        Err(_error) => failed.push(key.to_owned()),
-                    }
+        .any(|variable| variable.kind == VariableKind::Secret);
+    match secret_store {
+        None if has_secrets => deleted.problems.push(format!(
+            "its secret values were not removed — {}",
+            secret_values::NOT_CONNECTED
+        )),
+        None => {}
+        Some(secret_store) => {
+            let mut failed = Vec::new();
+            for key in environment
+                .variables
+                .iter()
+                .map(|variable| variable.key.as_str())
+            {
+                match remove_secret(secret_store, workspace_id, &scope_id, key) {
+                    Ok(true) => deleted.secrets_removed += 1,
+                    Ok(false) => {}
+                    Err(_error) => failed.push(key.to_owned()),
                 }
-                if !failed.is_empty() {
-                    deleted.problems.push(format!(
-                        "the keychain kept the secret values of {}",
-                        failed.join(", ")
-                    ));
-                }
+            }
+            if !failed.is_empty() {
+                deleted.problems.push(format!(
+                    "the keychain kept the secret values of {}",
+                    failed.join(", ")
+                ));
             }
         }
     }
@@ -895,3 +898,7 @@ impl Render for DeleteEnvironmentModal {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "environments_panel_delete_keychain_tests.rs"]
+mod delete_keychain_tests;
