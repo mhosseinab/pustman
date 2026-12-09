@@ -475,7 +475,7 @@ impl EnvEditor {
     }
 
     /// Show the close confirmation (Save, Discard or Cancel) with the keyboard on Save.
-    fn ask_before_closing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_before_closing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.confirming_close = true;
         window.focus(&self.close_save_focus, cx);
         cx.notify();
@@ -489,11 +489,13 @@ impl EnvEditor {
         }
         self.confirming_close = false;
         self.close_own_tab(window, cx);
+        self.answer_window_close(true, cx);
     }
 
     /// Cancel the close: the tab stays as it was, and the keyboard returns to it.
     pub fn cancel_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.confirming_close = false;
+        self.answer_window_close(false, cx);
         window.focus(&self.focus_handle, cx);
         cx.notify();
     }
@@ -976,6 +978,17 @@ impl Item for EnvEditor {
         }
         self.ask_before_closing(window, cx);
         false
+    }
+
+    /// The window or the app is closing on unsaved variables: the same Save, Discard or
+    /// Cancel question a tab close asks, and the window waits on the answer.
+    fn ask_before_window_close(
+        &mut self,
+        answer: workspace::WindowCloseAnswer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ask_on_window_close(answer, window, cx);
     }
 }
 

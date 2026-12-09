@@ -213,6 +213,25 @@ impl Pane {
         Some(view)
     }
 
+    /// Ask `entity_id`'s item before the window closes
+    /// ([`crate::Item::ask_before_window_close`]); a tab no longer open lets it close.
+    pub fn ask_before_window_close(
+        &mut self,
+        entity_id: EntityId,
+        answer: crate::WindowCloseAnswer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self
+            .tabs
+            .iter()
+            .find(|tab| tab.handle.entity_id() == entity_id)
+        {
+            Some(tab) => tab.handle.ask_before_window_close(answer, window, cx),
+            None => answer(true, cx),
+        }
+    }
+
     /// Make `entity_id`'s tab the active one and restage the strip around it.
     pub fn activate_item(&mut self, entity_id: EntityId, cx: &mut Context<Self>) {
         self.active_id = Some(entity_id);

@@ -223,6 +223,10 @@ mod add_delete_tests;
 mod tab_tests;
 
 #[cfg(test)]
+#[path = "env_editor_window_close_tests.rs"]
+mod window_close_tests;
+
+#[cfg(test)]
 #[path = "env_editor_tab_review_tests.rs"]
 mod tab_review_tests;
 
@@ -801,6 +805,10 @@ pub struct EnvEditor {
     /// The close confirmation is showing: a close was asked for with unsaved
     /// changes.
     confirming_close: bool,
+    /// The window is closing and waits on this tab's answer (Save, Discard or Cancel):
+    /// `true` once the tab saved or discarded, `false` on Cancel or a failed save
+    /// (`workspace::Item::ask_before_window_close`).
+    window_close_answer: Option<workspace::WindowCloseAnswer>,
     /// The close confirmation's Save button: where the keyboard goes when it asks.
     close_save_focus: FocusHandle,
     /// The open Type dropdown: the row it belongs to, the menu and its subscription.
@@ -912,6 +920,7 @@ impl EnvEditor {
             add_focus: placeholder_input.read(cx).focus_handle(cx),
             placeholder_input,
             confirming_close: false,
+            window_close_answer: None,
             close_save_focus: cx.focus_handle().tab_stop(true),
             type_menu: None,
             return_focus: None,
@@ -1389,6 +1398,7 @@ impl EnvEditor {
                             this.set_saving(false, cx);
                             if this.edits == edits_at_save {
                                 this.close_own_tab(window, cx);
+                                this.answer_window_close(true, cx);
                             } else {
                                 // Edits landed while the save ran (the fields refuse
                                 // typing, so only a path that sets text can get here):
@@ -1641,7 +1651,32 @@ impl EnvEditor {
     /// (AGENTS.md: errors reach the user).
     fn show_error(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.error = Some(message.into());
+        // A window close waiting on this tab stops: the changes are still unsaved and
+        // the message says why.
+        self.answer_window_close(false, cx);
         cx.notify();
+    }
+
+    /// Answer a window close waiting on this tab, if one is.
+    pub(crate) fn answer_window_close(&mut self, close: bool, cx: &mut Context<Self>) {
+        if let Some(answer) = self.window_close_answer.take() {
+            answer(close, cx);
+        }
+    }
+
+    /// Ask before the window closes on unsaved changes (module docs of the tab).
+    pub(crate) fn ask_on_window_close(
+        &mut self,
+        answer: workspace::WindowCloseAnswer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.dirty {
+            answer(true, cx);
+            return;
+        }
+        self.window_close_answer = Some(answer);
+        self.ask_before_closing(window, cx);
     }
 
     /// The row that opened with `key`.

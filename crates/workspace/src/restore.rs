@@ -164,12 +164,13 @@ impl Restore {
         // that write then finishes the close (the shape Zed uses for a close handled
         // asynchronously, `crates/zed/src/zed.rs`): the write cannot be lost to the
         // process exiting behind the last closed window.
+        // Dirty session-only tabs are asked first (`close_window_asking`).
         window.on_window_should_close(cx, {
-            let restore = cx.entity().downgrade();
+            let workspace = workspace.downgrade();
             move |window, cx| {
-                restore
-                    .update(cx, |restore, cx| restore.flush_on_close(window, cx))
-                    .unwrap_or(true)
+                workspace.upgrade().is_none_or(|workspace| {
+                    crate::close_window_asking(&workspace, Vec::new(), window, cx)
+                })
             }
         });
         Self {

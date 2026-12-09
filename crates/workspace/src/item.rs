@@ -4,6 +4,11 @@
 
 use gpui::{AnyView, App, Context, Entity, EntityId, Render, SharedString, Window};
 
+/// An item's answer to [`Item::ask_before_window_close`]: `true` lets the window close
+/// (the item saved or discarded), `false` keeps it open (the user cancelled, or the save
+/// failed). Called at most once.
+pub type WindowCloseAnswer = Box<dyn FnOnce(bool, &mut App)>;
+
 /// What quick open (REQ-UI-05) shows for an open tab beside its title: the kind badge
 /// the request's rows draw (its HTTP method, or its kind tag) and the URL it targets —
 /// what tells four "Untitled GraphQL Request" tabs apart.
@@ -55,6 +60,21 @@ pub trait Item: Render {
     {
         true
     }
+
+    /// Asked when the window (and with the last window, the app) is about to close
+    /// while this session-only item is dirty: its unsaved changes would be lost with it.
+    /// The item asks the user (Save, Discard or Cancel) and calls `answer` once they did.
+    /// The default lets the close go ahead.
+    fn ask_before_window_close(
+        &mut self,
+        answer: WindowCloseAnswer,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) where
+        Self: Sized,
+    {
+        answer(true, cx);
+    }
 }
 
 /// A type-erased [`Item`] handle: what [`crate::Pane`] stores one of per tab.
@@ -93,6 +113,16 @@ pub trait ItemHandle {
     fn request_close(&self, _window: &mut Window, _cx: &mut App) -> bool {
         true
     }
+
+    /// Ask the item before its window closes ([`Item::ask_before_window_close`]).
+    fn ask_before_window_close(
+        &self,
+        answer: WindowCloseAnswer,
+        _window: &mut Window,
+        cx: &mut App,
+    ) {
+        answer(true, cx);
+    }
 }
 
 impl<T: Item> ItemHandle for Entity<T> {
@@ -126,6 +156,17 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn request_close(&self, window: &mut Window, cx: &mut App) -> bool {
         self.update(cx, |item, cx| item.can_close(window, cx))
+    }
+
+    fn ask_before_window_close(
+        &self,
+        answer: WindowCloseAnswer,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.update(cx, |item, cx| {
+            item.ask_before_window_close(answer, window, cx)
+        });
     }
 }
 

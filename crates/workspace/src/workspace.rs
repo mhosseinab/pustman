@@ -30,7 +30,7 @@ mod workspace_open;
 pub use autosave::Autosave;
 pub use dock::{Dock, DockPosition};
 pub use dock_resize::{COMPACT_WINDOW_WIDTH_PX, is_compact_window};
-pub use item::{AnyViewItem, Item, ItemHandle, SearchSummary};
+pub use item::{AnyViewItem, Item, ItemHandle, SearchSummary, WindowCloseAnswer};
 pub use modal_layer::{ModalLayer, ModalPlacement, ModalView};
 pub use new_workspace_form::home_folder;
 pub use pane::Pane;
@@ -46,8 +46,8 @@ pub use welcome::{WelcomeCard, set_welcome_card};
 pub use workspace_open::{OpenedWorkspace, WorkspaceOpen, WorkspaceOpenEvent, action_window};
 
 use gpui::{
-    App, Context, Decorations, Entity, FocusHandle, Focusable, ParentElement, Render, Subscription,
-    WeakEntity, Window,
+    App, Context, Decorations, Entity, EntityId, FocusHandle, Focusable, ParentElement, Render,
+    Subscription, WeakEntity, Window,
 };
 use pustman_actions::tabs::{CloseAllTabs, CloseOtherTabs, CloseTabsToTheRight};
 use pustman_actions::workspace::{
@@ -249,22 +249,76 @@ impl Workspace {
     /// takes. The flush decides how the close ends — it removes the window
     /// once its write landed, and keeps it open with its drafts when the write failed.
     fn close_window(&mut self, _: &CloseWindow, window: &mut Window, cx: &mut Context<Self>) {
-        let restore = self.restore.clone();
+        let workspace = cx.entity();
         // Deferred: the flush reads this workspace, and GPUI leases the entity for the
         // duration of this update — a re-entrant read would panic.
         window.defer(cx, move |window, cx| {
-            let close_now = restore
-                .map(|restore| {
-                    restore
-                        .update(cx, |restore, cx| restore.flush_on_close(window, cx))
-                        .unwrap_or(true)
-                })
-                .unwrap_or(true);
-            if close_now {
+            if close_window_asking(&workspace, Vec::new(), window, cx) {
                 window.remove_window();
             }
         });
     }
+}
+
+/// Close `workspace`'s window — both close paths (the platform's and
+/// [`Workspace::close_window`]) land here. First every dirty session-only tab — one the
+/// restore does not bring back, so its changes would be lost with the window — is
+/// brought to the front and asked ([`crate::Item::ask_before_window_close`]: Save,
+/// Discard or Cancel), one at a time; `answered` are those already asked in this close.
+/// A Cancel, or a save that fails, keeps the window open. Then the restore's flush
+/// ([`Restore::flush_on_close`]) runs. Returns whether the window may close right
+/// away; `false` means an answer or a write finishes the close later.
+pub(crate) fn close_window_asking(
+    workspace: &Entity<Workspace>,
+    mut answered: Vec<EntityId>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let pane = workspace.read(cx).center_pane().clone();
+    let dirty = pane.read(cx).items().find_map(|item| {
+        let entity_id = item.entity_id();
+        (item.is_dirty(cx) && item.persistent_id(cx).is_none() && !answered.contains(&entity_id))
+            .then_some(entity_id)
+    });
+    if let Some(entity_id) = dirty {
+        answered.push(entity_id);
+        let weak_workspace = workspace.downgrade();
+        let window_handle = window.window_handle();
+        let answer: WindowCloseAnswer = Box::new(move |close, cx| {
+            if !close {
+                return;
+            }
+            // Deferred: the item answers from inside its own update, and the next round
+            // reads every tab, that one included.
+            cx.defer(move |cx| {
+                let resumed = window_handle.update(cx, |_root, window, cx| {
+                    if let Some(workspace) = weak_workspace.upgrade()
+                        && close_window_asking(&workspace, answered, window, cx)
+                    {
+                        window.remove_window();
+                    }
+                });
+                if resumed.is_err() {
+                    // Handled: the window is already gone; there is nothing left to close.
+                }
+            });
+        });
+        pane.update(cx, |pane, cx| {
+            pane.activate_item(entity_id, cx);
+            pane.ask_before_window_close(entity_id, answer, window, cx);
+        });
+        return false;
+    }
+    workspace
+        .read(cx)
+        .restore
+        .clone()
+        .and_then(|restore| {
+            restore
+                .update(cx, |restore, cx| restore.flush_on_close(window, cx))
+                .ok()
+        })
+        .unwrap_or(true)
 }
 
 impl Focusable for Workspace {
