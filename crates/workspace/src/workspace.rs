@@ -49,7 +49,7 @@ use gpui::{
     App, Context, Decorations, Entity, EntityId, FocusHandle, Focusable, ParentElement, Render,
     Subscription, WeakEntity, Window,
 };
-use pustman_actions::tabs::{CloseAllTabs, CloseOtherTabs, CloseTabsToTheRight};
+use pustman_actions::tabs::{CloseAllTabs, CloseOtherTabs, CloseTabsToTheRight, TogglePinTab};
 use pustman_actions::workspace::{
     CloseTab, NewRequest, NewTab, NextTab, PreviousTab, ToggleConsole, ToggleSidebar,
 };
@@ -204,6 +204,16 @@ impl Workspace {
         self.close_around_active(CloseScope::All, window, cx);
     }
 
+    /// Pin the active tab in the center pane, or unpin it.
+    fn toggle_pin_tab(&mut self, _: &TogglePinTab, _window: &mut Window, cx: &mut Context<Self>) {
+        self.center_pane.update(cx, |pane, cx| {
+            if let Some(entity_id) = pane.active_item().map(|item| item.entity_id()) {
+                let pinned = pane.is_pinned(entity_id);
+                pane.set_pinned(entity_id, !pinned, cx);
+            }
+        });
+    }
+
     fn close_around_active(
         &mut self,
         scope: CloseScope,
@@ -349,6 +359,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::close_other_tabs))
             .on_action(cx.listener(Self::close_tabs_to_the_right))
             .on_action(cx.listener(Self::close_all_tabs))
+            .on_action(cx.listener(Self::toggle_pin_tab))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::save))

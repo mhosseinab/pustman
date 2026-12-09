@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use api_model::{SecretValues, redact_headers};
 use gpui::{
     ClipboardItem, Entity, MouseButton, MouseDownEvent, Point, Subscription, WeakEntity, anchored,
     deferred,
@@ -35,8 +36,10 @@ use crate::child_id;
 use crate::table_cells::{ColumnWidth, cell, column_heading};
 use crate::text_selection::{CellSelector, SelectableCells, TEXT_CONTEXT, selection_handlers};
 
-/// One header field as the table shows it: name and value, as they arrived.
-#[derive(Clone, Debug)]
+/// One header field as the table shows it: name and value, as they arrived. `Debug` masks
+/// a credential header's value (`Set-Cookie`, `Authorization`, …) through the shared
+/// redaction, so a row in a log line never carries one.
+#[derive(Clone)]
 pub struct HeaderRow {
     /// The field name, as it went on the wire.
     pub name: SharedString,
@@ -45,6 +48,21 @@ pub struct HeaderRow {
     /// Which occurrence of `name` this row is. A duplicate `Set-Cookie` keeps its own row
     /// and its own element identity.
     occurrence: usize,
+}
+
+impl std::fmt::Debug for HeaderRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let redacted = redact_headers(
+            &[(self.name.to_string(), self.value.to_string())],
+            &SecretValues::new(),
+        );
+        let value = redacted.first().map(|(_, value)| value.as_str());
+        f.debug_struct("HeaderRow")
+            .field("name", &self.name)
+            .field("value", &value)
+            .field("occurrence", &self.occurrence)
+            .finish()
+    }
 }
 
 impl HeaderRow {
@@ -445,3 +463,7 @@ mod row_menu_tests;
 #[cfg(test)]
 #[path = "headers_layout_tests.rs"]
 mod layout_tests;
+
+#[cfg(test)]
+#[path = "headers_row_debug_tests.rs"]
+mod row_debug_tests;

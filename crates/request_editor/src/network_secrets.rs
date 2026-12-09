@@ -42,6 +42,16 @@
 //! `Decision:` removing a stored secret is destructive — sends through the proxy, or
 //! with that certificate, fail until it is set again — so "Remove…" asks once more in
 //! the dialog before it deletes.
+//!
+//! `Decision:` proxy credentials and certificate passphrases share one keychain
+//! namespace, because the settings name both with a plain [`SecretRef`] and the engine
+//! reads both through [`network_secret_key`]. Saving over an entry that exists could
+//! therefore replace the other kind's secret, so Save asks once more before it replaces
+//! one. Both questions name the entry, and the name is locked while either is asked, so
+//! the answer always applies to the entry the question named.
+//!
+//! `Decision:` running the other dialog's action while one is open switches to it;
+//! running the same action again closes it, as every toggled modal does.
 
 use std::sync::Arc;
 
@@ -151,6 +161,27 @@ pub(crate) fn saved_message(kind: NetworkSecretKind, name: &str) -> String {
     format!("Saved {} \"{name}\" to the keychain.", kind.noun())
 }
 
+/// The question "Remove…" asks before it deletes the named entry.
+pub(crate) fn remove_question(kind: NetworkSecretKind, name: &str) -> String {
+    format!(
+        "Remove the saved {} \"{name}\"? Sends that need it fail until it is set again.",
+        kind.value_label().to_lowercase()
+    )
+}
+
+/// Test hook: the footer's question, by its text.
+pub(crate) fn question_selector(question: &str) -> String {
+    format!("network-secret-question:{question}")
+}
+
+/// The question Save asks before it replaces an entry that exists: proxy credentials and
+/// certificate passphrases share names, so the entry may hold the other kind's secret.
+pub(crate) fn replace_question(name: &str) -> String {
+    format!(
+        "Replace the saved entry \"{name}\"? Proxy credentials and certificate passphrases share these names, so another setting may use it."
+    )
+}
+
 /// The removal toast.
 fn removed_message(kind: NetworkSecretKind, name: &str) -> String {
     format!("Removed {} \"{name}\" from the keychain.", kind.noun())
@@ -188,6 +219,15 @@ fn open_dialog(kind: NetworkSecretKind, cx: &mut App) {
                 };
                 let weak = workspace.downgrade();
                 workspace.update(cx, |workspace, cx| {
+                    let open_kind = workspace
+                        .modal_layer()
+                        .active_modal::<NetworkSecretModal>()
+                        .map(|modal| modal.read(cx).kind());
+                    if open_kind.is_some_and(|open| open != kind) {
+                        // The other dialog is open: close it so the toggle below opens
+                        // this one instead of closing that one.
+                        workspace.dismiss_modal(window, cx);
+                    }
                     workspace.toggle_modal(window, cx, |window, cx| {
                         NetworkSecretModal::new(kind, store, weak, window, cx)
                     });
@@ -233,6 +273,8 @@ pub struct NetworkSecretModal {
     errors: FieldErrors,
     /// "Remove…" was pressed: the footer asks to confirm.
     confirming_remove: bool,
+    /// Save was pressed over an entry that exists: the footer asks before replacing it.
+    confirming_replace: bool,
     cancel_focus: FocusHandle,
     remove_focus: FocusHandle,
     save_focus: FocusHandle,
@@ -289,6 +331,7 @@ impl NetworkSecretModal {
             reveal_focus: cx.focus_handle(),
             errors: FieldErrors::default(),
             confirming_remove: false,
+            confirming_replace: false,
             cancel_focus: cx.focus_handle(),
             remove_focus: cx.focus_handle(),
             save_focus: cx.focus_handle(),
@@ -352,8 +395,7 @@ impl NetworkSecretModal {
         let Ok((_, key)) = self.key(cx) else {
             self.saved_check = None;
             if std::mem::take(&mut self.saved) {
-                self.confirming_remove = false;
-                cx.notify();
+                self.end_confirm(cx);
             }
             return;
         };
@@ -367,7 +409,7 @@ impl NetworkSecretModal {
                     if modal.saved != exists {
                         modal.saved = exists;
                         if !exists {
-                            modal.confirming_remove = false;
+                            modal.end_confirm(cx);
                         }
                         cx.notify();
                     }
@@ -384,7 +426,7 @@ impl NetworkSecretModal {
         &mut self,
         event: TextInputEvent,
         field: Field,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
@@ -401,8 +443,32 @@ impl NetworkSecretModal {
                     cx.notify();
                 }
             }
-            TextInputEvent::Submitted => self.save(cx),
+            TextInputEvent::Submitted => self.save(window, cx),
         }
+    }
+
+    /// Whether the footer is asking to confirm a removal or a replacement.
+    fn confirming(&self) -> bool {
+        self.confirming_remove || self.confirming_replace
+    }
+
+    /// Ask the footer's question: lock the name, so the answer applies to the entry the
+    /// question names (module docs).
+    fn begin_confirm(&mut self, replace: bool, cx: &mut Context<Self>) {
+        self.confirming_remove = !replace;
+        self.confirming_replace = replace;
+        self.name
+            .update(cx, |input, cx| input.set_read_only(true, cx));
+        cx.notify();
+    }
+
+    /// Step back from the footer's question and unlock the name.
+    fn end_confirm(&mut self, cx: &mut Context<Self>) {
+        self.confirming_remove = false;
+        self.confirming_replace = false;
+        self.name
+            .update(cx, |input, cx| input.set_read_only(false, cx));
+        cx.notify();
     }
 
     /// The keychain key the name field names, or the note to show under it.
@@ -418,9 +484,10 @@ impl NetworkSecretModal {
             .map_err(|_| SharedString::new_static("This name cannot be a keychain entry."))
     }
 
-    /// Save: check the fields, take the value out of them, empty them, write it on a
-    /// background task, and close.
-    fn save(&mut self, cx: &mut Context<Self>) {
+    /// Save: check the fields, ask before replacing an entry that exists (module docs),
+    /// then take the value out of the fields, empty them, write it on a background task,
+    /// and close.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = self.key(cx);
         let username = self.username.as_ref().map(|input| input.read(cx).text());
         let value_empty = self.shown_value().read(cx).text().is_empty();
@@ -445,6 +512,11 @@ impl NetworkSecretModal {
             cx.notify();
             return;
         }
+        if self.saved && !self.confirming_replace {
+            self.begin_confirm(true, cx);
+            window.focus(&self.save_focus, cx);
+            return;
+        }
         let typed = self.shown_value().read(cx).text();
         let value = match username {
             Some(username) => SecretValue::new(format!("{username}:{typed}")),
@@ -463,9 +535,8 @@ impl NetworkSecretModal {
             cx.notify();
             return;
         }
-        self.confirming_remove = true;
+        self.begin_confirm(false, cx);
         window.focus(&self.remove_focus, cx);
-        cx.notify();
     }
 
     /// The confirm step's Remove: delete the entry on a background task, and close.
@@ -474,8 +545,7 @@ impl NetworkSecretModal {
             Ok(found) => found,
             Err(note) => {
                 self.errors.name = Some(note);
-                self.confirming_remove = false;
-                cx.notify();
+                self.end_confirm(cx);
                 return;
             }
         };
@@ -487,9 +557,8 @@ impl NetworkSecretModal {
 
     /// Cancel: empty the fields and close without writing.
     fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.confirming_remove {
-            self.confirming_remove = false;
-            cx.notify();
+        if self.confirming() {
+            self.end_confirm(cx);
             return;
         }
         self.clear_fields(cx);
@@ -546,7 +615,7 @@ impl NetworkSecretModal {
         }
         order.push(self.shown_value().read(cx).focus_handle(cx));
         order.push(self.reveal_focus.clone());
-        if self.saved && !self.confirming_remove {
+        if self.saved && !self.confirming() {
             order.push(self.remove_focus.clone());
         }
         order.push(self.cancel_focus.clone());
@@ -588,7 +657,7 @@ impl NetworkSecretModal {
                         })),
                 )
         };
-        let cancel_label = if self.confirming_remove {
+        let cancel_label = if self.confirming() {
             "Keep it"
         } else {
             "Cancel"
@@ -606,21 +675,47 @@ impl NetworkSecretModal {
             .w_full()
             .items_center()
             .gap(DynamicSpacing::Base08.rems(cx));
-        if self.confirming_remove {
-            let question = format!(
-                "Remove the saved {}? Sends that need it fail until it is set again.",
-                self.kind.value_label().to_lowercase()
-            );
+        let save_button = |label: &'static str, cx: &mut Context<Self>| {
+            div()
+                .debug_selector(|| SAVE_BUTTON_SELECTOR.to_owned())
+                .child(
+                    Button::new("network-secret-save", label)
+                        .style(ButtonStyle::Filled)
+                        .size(ButtonSize::Medium)
+                        .focus_handle(self.save_focus.clone())
+                        .on_click(cx.listener(|modal, _event, window, cx| modal.save(window, cx))),
+                )
+        };
+        if self.confirming() {
+            let name = self.name.read(cx).text();
+            let name = name.trim();
+            let (question, color) = if self.confirming_remove {
+                (remove_question(self.kind, name), Color::Error)
+            } else {
+                (replace_question(name), Color::Warning)
+            };
+            let confirm = if self.confirming_remove {
+                remove_button("Remove", cx).into_any_element()
+            } else {
+                save_button("Replace", cx).into_any_element()
+            };
             return footer
                 .child(
-                    div().flex_1().min_w_0().child(
-                        Label::new(SharedString::from(question))
-                            .size(LabelSize::Small)
-                            .color(Color::Error),
-                    ),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .debug_selector({
+                            let selector = question_selector(&question);
+                            move || selector
+                        })
+                        .child(
+                            Label::new(SharedString::from(question))
+                                .size(LabelSize::Small)
+                                .color(color),
+                        ),
                 )
                 .child(cancel_button)
-                .child(remove_button("Remove", cx))
+                .child(confirm)
                 .into_any_element();
         }
         footer
@@ -629,17 +724,7 @@ impl NetworkSecretModal {
             })
             .child(div().flex_1())
             .child(cancel_button)
-            .child(
-                div()
-                    .debug_selector(|| SAVE_BUTTON_SELECTOR.to_owned())
-                    .child(
-                        Button::new("network-secret-save", "Save")
-                            .style(ButtonStyle::Filled)
-                            .size(ButtonSize::Medium)
-                            .focus_handle(self.save_focus.clone())
-                            .on_click(cx.listener(|modal, _event, _window, cx| modal.save(cx))),
-                    ),
-            )
+            .child(save_button("Save", cx))
             .into_any_element()
     }
 }
@@ -769,3 +854,7 @@ mod tests;
 #[cfg(test)]
 #[path = "network_secrets_board_tests.rs"]
 mod board_tests;
+
+#[cfg(test)]
+#[path = "network_secrets_confirm_tests.rs"]
+mod confirm_tests;

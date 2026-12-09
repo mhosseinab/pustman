@@ -149,7 +149,7 @@ pub(crate) struct OAuth1Form {
 impl OAuth1Form {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<AuthTab>) -> Self {
         let fields = OAuth1FieldId::ALL.map(|id| {
-            let input = make_input(id.placeholder(), id.is_secret(), window, cx);
+            let input = make_input(id.label(), id.placeholder(), id.is_secret(), window, cx);
             let subscription =
                 cx.subscribe_in(&input, window, move |tab, _input, event, _window, cx| {
                     tab.on_oauth1_field_changed(id, event, cx);

@@ -88,7 +88,9 @@ fn summary_line(entry: &ConsoleEntry, secrets: &SecretValues) -> String {
 ///
 /// The head block — everything up to the first blank line — holds the start line and the
 /// header lines; the body after it is free text. CRLF is folded to LF along the way: the
-/// export is text for humans to read, not a byte-exact wire capture.
+/// export is text for humans to read, not a byte-exact wire capture. A last pass runs over
+/// the joined block: a secret that spans the blank line between head and body lies in
+/// neither half, so only the whole block shows it.
 fn redact_raw(raw: &str, secrets: &SecretValues) -> String {
     let normalized = normalize_raw(raw);
     let (head, body) = split_raw(&normalized);
@@ -99,7 +101,7 @@ fn redact_raw(raw: &str, secrets: &SecretValues) -> String {
         // still one occurrence.
         text.push_str(&redact_text(body, secrets));
     }
-    text
+    redact_text(&text, secrets)
 }
 
 /// Fold a raw text's CRLF line ends to LF: exports are text for humans to read, not
@@ -188,3 +190,7 @@ mod tests;
 #[cfg(test)]
 #[path = "export_notice_tests.rs"]
 mod notice_tests;
+
+#[cfg(test)]
+#[path = "export_blank_line_tests.rs"]
+mod blank_line_tests;
