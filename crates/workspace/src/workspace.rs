@@ -90,6 +90,9 @@ pub struct Workspace {
     /// the window — including the title-bar Close control this shell draws itself —
     /// flushes its pending save through it before the window goes.
     restore: Option<WeakEntity<Restore>>,
+    /// The read-only save refusal on screen, if any: a second press replaces it rather
+    /// than stacking another copy.
+    read_only_toast: Option<usize>,
 }
 
 impl Workspace {
@@ -121,6 +124,7 @@ impl Workspace {
             modal_layer: ModalLayer::default(),
             _subscriptions: vec![appearance],
             restore: None,
+            read_only_toast: None,
         }
     }
 
