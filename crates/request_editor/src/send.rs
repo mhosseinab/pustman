@@ -476,7 +476,10 @@ impl RequestEditor {
         cx: &mut Context<Self>,
     ) {
         let inline = InlineError::from_transport(error);
-        self.tls_offer_error = matches!(error, TransportError::Tls { .. }).then(|| inline.clone());
+        // A server refusing our client certificate is not fixed by trusting it less.
+        let offers_insecure_retry =
+            matches!(error, TransportError::Tls { .. }) && !error.is_client_certificate_rejection();
+        self.tls_offer_error = offers_insecure_retry.then(|| inline.clone());
         self.inline_error = Some(inline);
         if matches!(error, TransportError::UnresolvedSecret { .. })
             && let Some(send) = captured_send

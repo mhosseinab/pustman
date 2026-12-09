@@ -861,9 +861,20 @@ impl SessionLog {
         if event.keystroke.modifiers.modified() || !self.focus_handle.is_focused(window) {
             return;
         }
+        let page = self.page_rows();
         let rows = self.store.read(cx).filtered();
         let position = self.selected.and_then(|seq| rows.binary_search(&seq).ok());
         let target = match (event.keystroke.key.as_str(), position) {
+            ("pagedown", position) => {
+                let last = rows.len().saturating_sub(1);
+                rows.get(
+                    position
+                        .map_or(0, |position| position.saturating_add(page))
+                        .min(last),
+                )
+            }
+            ("pageup", Some(position)) => rows.get(position.saturating_sub(page)),
+            ("pageup", None) => rows.first(),
             ("down", Some(position)) => rows.get(position + 1).or(rows.get(position)),
             ("down", None) | ("home", _) => rows.first(),
             ("up", Some(position)) => rows.get(position.saturating_sub(1)),
@@ -888,6 +899,29 @@ impl SessionLog {
             self.scroll.scroll_to_item(line, ScrollStrategy::Nearest);
         }
         cx.notify();
+    }
+
+    /// How many rows PageUp and PageDown move: what the list showed in its last layout,
+    /// less one so a row of context stays in view; one before the list was laid out.
+    fn page_rows(&self) -> usize {
+        let state = self.scroll.0.borrow();
+        let (Some(size), Some(layout)) = (state.last_item_size, &self.drawn_layout) else {
+            return 1;
+        };
+        let lines = layout.line_count();
+        if lines == 0 || size.contents.height <= Pixels::ZERO {
+            return 1;
+        }
+        let line_height =
+            f32::from(size.contents.height) / f32::from(u16::try_from(lines).unwrap_or(u16::MAX));
+        let visible = (f32::from(size.item.height) / line_height).floor();
+        // A float from layout sizes, floored and clamped to a small positive count.
+        let visible = if visible.is_finite() && visible > 1.0 {
+            visible.min(10_000.0) as usize
+        } else {
+            1
+        };
+        visible.saturating_sub(1).max(1)
     }
 
     fn render_header(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -1849,3 +1883,7 @@ mod tests;
 #[cfg(test)]
 #[path = "session_log_polish_tests.rs"]
 mod polish_tests;
+
+#[cfg(test)]
+#[path = "session_log_page_keys_tests.rs"]
+mod page_keys_tests;
