@@ -168,9 +168,20 @@ pub fn raw_lines(snapshot: &RawSnapshot) -> Vec<RawLine> {
 pub fn truncated_text(dropped: u64) -> String {
     format!(
         "Showing the last {} — {} of earlier output was dropped.",
-        format_size(u64::try_from(RAW_BUFFER_BYTES).unwrap_or(u64::MAX)),
+        buffer_size_text(RAW_BUFFER_BYTES),
         format_size(dropped),
     )
+}
+
+/// The ring's capacity as the banner names it: a round size in whole units ("1 MB"),
+/// since it is a limit and not a measurement; anything else as [`format_size`] says it.
+fn buffer_size_text(bytes: usize) -> String {
+    const MEGABYTE: usize = 1024 * 1024;
+    if bytes >= MEGABYTE && bytes.is_multiple_of(MEGABYTE) {
+        format!("{} MB", bytes / MEGABYTE)
+    } else {
+        format_size(u64::try_from(bytes).unwrap_or(u64::MAX))
+    }
 }
 
 /// The bytes of an event stream, as received.
@@ -577,3 +588,7 @@ impl Render for SseBodyPane {
 #[cfg(test)]
 #[path = "sse_raw_view_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sse_raw_view_banner_tests.rs"]
+mod banner_tests;
