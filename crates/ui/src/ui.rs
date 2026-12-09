@@ -40,7 +40,9 @@ pub use components::behavior::{Clickable, Disableable, FixedWidth, Toggleable, V
 pub use components::button::{
     Button, ButtonSize, ButtonStyle, ClickHandler, IconButton, IconButtonShape, TintColor,
 };
-pub use components::context_menu::{ContextMenu, floating_menu, floating_menu_at_end};
+pub use components::context_menu::{
+    ContextMenu, ContextMenuEvent, floating_menu, floating_menu_at_end,
+};
 pub use components::divider::{Divider, DividerColor};
 pub use components::form_field::{FIELD_BOX_SELECTOR, FormField, field_box};
 pub use components::key_binding::{

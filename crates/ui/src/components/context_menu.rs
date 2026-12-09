@@ -119,7 +119,7 @@ impl MenuItem {
                     // its key (same pattern as `components/tab.rs`).
                     .debug_selector(|| key.to_string())
                     .role(Role::MenuItem)
-                    .aria_label(label.clone())
+                    .aria_label(entry_accessible_label(label, hint.as_ref(), disabled))
                     .aria_selected(selected)
                     .h(px_to_rems(ENTRY_HEIGHT_PX))
                     .mx(DynamicSpacing::Base02.rems(cx))
@@ -193,6 +193,21 @@ impl MenuItem {
                 .child(Divider::horizontal())
                 .into_any_element(),
         }
+    }
+}
+
+/// What a screen reader announces for one entry. GPUI has no disabled state to expose,
+/// so a disabled entry says it is unavailable in its name, and folds in the hint that
+/// sighted users read beside it — often the reason it cannot run.
+pub(crate) fn entry_accessible_label(
+    label: &SharedString,
+    hint: Option<&SharedString>,
+    disabled: bool,
+) -> SharedString {
+    match (disabled, hint) {
+        (false, _) => label.clone(),
+        (true, None) => format!("{label}, unavailable").into(),
+        (true, Some(hint)) => format!("{label}, unavailable: {hint}").into(),
     }
 }
 
@@ -328,16 +343,6 @@ impl ContextMenu {
         self
     }
 
-    /// The index of the highlighted line — entry or separator — in the menu.
-    pub fn selected(&self) -> usize {
-        self.selected
-    }
-
-    /// How many lines — entries and separators — the menu shows.
-    pub fn len(&self) -> usize {
-        self.items.len()
-    }
-
     /// The entries' labels in order, each with whether it can run — separators left
     /// out. What a host's tests read to check a menu it built.
     pub fn entries(&self) -> Vec<(SharedString, bool)> {
@@ -350,11 +355,6 @@ impl ContextMenu {
                 MenuItem::Separator { .. } => None,
             })
             .collect()
-    }
-
-    /// Whether the menu has no lines at all.
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
     }
 
     /// Move keyboard focus to the menu. The owner does this where the menu opens.
@@ -633,3 +633,7 @@ mod dismiss_tests;
 #[cfg(test)]
 #[path = "context_menu_trigger_tests.rs"]
 mod trigger_tests;
+
+#[cfg(test)]
+#[path = "context_menu_accessible_label_tests.rs"]
+mod accessible_label_tests;

@@ -90,7 +90,7 @@ similar = "3.2.1"
 smol = "2.0.2"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
-time = { version = "0.3.55", features = ["formatting", "serde"] }
+time = { version = "0.3.55", features = ["formatting", "parsing", "serde"] }
 ulid = { version = "3.0.0", features = ["serde"] }
 unicode-segmentation = "1.13.3"
 url = { version = "2.5.8", features = ["serde"] }

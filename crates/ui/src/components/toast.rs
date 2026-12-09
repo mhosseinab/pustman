@@ -76,7 +76,8 @@ impl Toast {
         self
     }
 
-    /// Wire the close button. [`Toasts::push`] does this itself.
+    /// Run `handler` when the user closes the toast. [`Toasts::push`] keeps it and also
+    /// takes the toast off the stack.
     pub fn on_dismiss(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -114,6 +115,7 @@ impl RenderOnce for Toast {
         // button under the keys the two selector functions in this module hand out.
         let message_selector = toast_message_selector(&message);
         let action_selector = toast_action_selector(&message);
+        let dismiss_selector = toast_dismiss_selector(&message);
 
         let mut toast = h_flex()
             .id(id.clone())
@@ -161,10 +163,12 @@ impl RenderOnce for Toast {
 
         if let Some(on_dismiss) = on_dismiss {
             toast = toast.child(
-                IconButton::new((id, "dismiss"), IconName::X, Tooltip::text("Dismiss"))
-                    .size(ButtonSize::Compact)
-                    .icon_size(IconSize::Small)
-                    .on_click(move |event, window, cx| on_dismiss(event, window, cx)),
+                div().debug_selector(move || dismiss_selector).child(
+                    IconButton::new((id, "dismiss"), IconName::X, Tooltip::text("Dismiss"))
+                        .size(ButtonSize::Compact)
+                        .icon_size(IconSize::Small)
+                        .on_click(move |event, window, cx| on_dismiss(event, window, cx)),
+                ),
             );
         }
 
@@ -178,6 +182,11 @@ impl RenderOnce for Toast {
 /// without knowing the handle [`Toasts::push`] re-keys the toast to.
 pub fn toast_message_selector(message: &str) -> String {
     format!("toast-message-{message}")
+}
+
+/// The debug key a [`Toast`]'s close button renders under (see [`toast_message_selector`]).
+pub fn toast_dismiss_selector(message: &str) -> String {
+    format!("toast-dismiss-{message}")
 }
 
 /// The debug key a [`Toast`]'s action button renders under (see [`toast_message_selector`]).
@@ -234,9 +243,19 @@ impl Toasts {
         // with one id would share element state and even a focus handle.
         toast.id = ElementId::from(("toast", handle));
 
-        toast = toast.on_dismiss(cx.listener(move |this, _event: &ClickEvent, _window, cx| {
-            this.dismiss(handle, cx);
-        }));
+        // The close button runs the caller's own dismiss handler, if it set one, and then
+        // takes the toast off the stack.
+        let caller_on_dismiss = toast.on_dismiss.take();
+        let stack = cx.entity().downgrade();
+        toast = toast.on_dismiss(move |event: &ClickEvent, window, cx| {
+            if let Some(caller_on_dismiss) = &caller_on_dismiss {
+                caller_on_dismiss(event, window, cx);
+            }
+            // A stack that is gone took its toasts with it: nothing is left to dismiss.
+            // A stack that is gone took its toasts with it: nothing is left to dismiss,
+            // so its release error is the expected outcome and carries no information.
+            stack.update(cx, |this, cx| this.dismiss(handle, cx)).ok();
+        });
 
         let auto_dismiss = duration.map(|duration| {
             let timer = cx.background_executor().timer(duration);
@@ -292,3 +311,7 @@ mod tests;
 #[cfg(test)]
 #[path = "toast_width_tests.rs"]
 mod width_tests;
+
+#[cfg(test)]
+#[path = "toast_dismiss_handler_tests.rs"]
+mod dismiss_handler_tests;
