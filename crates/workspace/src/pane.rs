@@ -4,8 +4,8 @@
 //! holds none.
 
 use gpui::{
-    AnyView, Context, Entity, EntityId, FocusHandle, IntoElement, ParentElement, Render,
-    Subscription, Window,
+    AnyView, App, Context, Entity, EntityId, FocusHandle, Focusable, IntoElement, ParentElement,
+    Render, Subscription, Window,
 };
 use ui::prelude::*;
 
@@ -118,6 +118,15 @@ impl Pane {
             None => return,
         };
         self.activate_item(entity_id, cx);
+    }
+
+    /// Whether the keyboard is on this pane's tab strip, where a command for the active
+    /// item (Save) still means that item.
+    pub fn tab_strip_focused(&self, window: &Window, cx: &App) -> bool {
+        self.tab_bar
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx)
     }
 }
 

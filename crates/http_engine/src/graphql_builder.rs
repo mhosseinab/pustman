@@ -15,6 +15,8 @@ use graphql_parser::query::{
     VariableDefinition,
 };
 
+use variables::as_graphql_variables;
+
 use crate::graphql_schema::{GraphQlSchema, TypeKind};
 
 #[cfg(test)]
@@ -96,7 +98,7 @@ pub struct BuilderEdit {
 
 /// Every path the query's operations select, sorted. Fragments are not followed.
 pub fn selected_paths(query: &str) -> Result<Vec<SelectionPath>, BuilderError> {
-    let checked = stand_in(query);
+    let checked = as_graphql_variables(query);
     let document = parse(&checked)?;
     let mut paths = Vec::new();
     for definition in &document.definitions {
@@ -115,7 +117,7 @@ pub fn selected_paths(query: &str) -> Result<Vec<SelectionPath>, BuilderError> {
 /// given a literal, or the query does not parse.
 pub fn argument_variable(query: &str, path: &SelectionPath) -> Option<String> {
     let argument = path.argument.as_deref()?;
-    let checked = stand_in(query);
+    let checked = as_graphql_variables(query);
     let document = parse(&checked).ok()?;
     let operation = Operation::find(&document, path.root)?;
     let found = chain(operation.set, &path.fields);
@@ -170,7 +172,7 @@ pub fn toggle(
         variables_edits: Vec::new(),
     };
     // Refuse before the first edit, so a broken query is never touched.
-    parse(&stand_in(query))?;
+    parse(&as_graphql_variables(query))?;
     let field_selected = builder.field_selected(path)?;
     match (&path.argument, argument_type) {
         (None, _) if field_selected => builder.untick_field(path)?,
@@ -268,25 +270,6 @@ fn default_selection(schema: &GraphQlSchema, path: &SelectionPath) -> Option<Str
         .or_else(|| leaves.first())
         .map_or("__typename", |field| field.name.as_str());
     Some(leaf.to_string())
-}
-
-/// `text` with each `{{variable}}` replaced by a same-length `$___…` variable reference.
-///
-/// `Decision:` mirrors `request_editor::graphql_diagnostics::diagnose` (not reachable from
-/// here: `request_editor` depends on this crate). Same length keeps every byte offset
-/// the parser reports valid in the original text.
-fn stand_in(text: &str) -> String {
-    let mut checked = String::with_capacity(text.len());
-    let mut cursor = 0;
-    for span in variables::spans(text, &variables::ScopeStack::new()) {
-        checked.push_str(text.get(cursor..span.range.start).unwrap_or(""));
-        let length = span.range.end.saturating_sub(span.range.start);
-        checked.push('$');
-        checked.extend(std::iter::repeat_n('_', length.saturating_sub(1)));
-        cursor = span.range.end;
-    }
-    checked.push_str(text.get(cursor..).unwrap_or(""));
-    checked
 }
 
 /// A blank query is an empty document, so the builder can start one.
@@ -430,14 +413,14 @@ impl Builder {
     }
 
     fn field_selected(&self, path: &SelectionPath) -> Result<bool, BuilderError> {
-        let checked = stand_in(&self.query);
+        let checked = as_graphql_variables(&self.query);
         let document = parse(&checked)?;
         Ok(Operation::find(&document, path.root)
             .is_some_and(|operation| chain(operation.set, &path.fields).len() == path.fields.len()))
     }
 
     fn tick_field(&mut self, path: &SelectionPath) -> Result<(), BuilderError> {
-        let checked = stand_in(&self.query);
+        let checked = as_graphql_variables(&self.query);
         let document = parse(&checked)?;
         let Some(operation) = Operation::find(&document, path.root) else {
             let body = nested(&path.fields, "  ");
@@ -474,7 +457,7 @@ impl Builder {
     }
 
     fn untick_field(&mut self, path: &SelectionPath) -> Result<(), BuilderError> {
-        let checked = stand_in(&self.query);
+        let checked = as_graphql_variables(&self.query);
         let document = parse(&checked)?;
         let operation = Operation::find(&document, path.root).ok_or(BuilderError::Unlocatable)?;
         let found = chain(operation.set, &path.fields);
@@ -534,7 +517,7 @@ impl Builder {
         argument: &str,
         ty: &str,
     ) -> Result<(), BuilderError> {
-        let checked = stand_in(&self.query);
+        let checked = as_graphql_variables(&self.query);
         let document = parse(&checked)?;
         let operation = Operation::find(&document, path.root).ok_or(BuilderError::Unlocatable)?;
         let (_, _, field) = chain(operation.set, &path.fields)
@@ -626,7 +609,7 @@ impl Builder {
     /// Remove each of `names`' definition and JSON key once nothing references it.
     fn drop_unused(&mut self, root: RootKind, names: &[String]) -> Result<(), BuilderError> {
         for name in names {
-            let checked = stand_in(&self.query);
+            let checked = as_graphql_variables(&self.query);
             let document = parse(&checked)?;
             let Some(operation) = Operation::find(&document, root) else {
                 continue;

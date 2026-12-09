@@ -408,6 +408,15 @@ pub fn add_pill(workspace: &WeakEntity<Workspace>, cx: &mut App) -> Option<Entit
     });
     pill.update(cx, |pill, cx| pill.sync_slot(cx));
     cx.default_global::<PillWiring>().registered.push(id);
+    // Forget the window once it is gone, so the list only names live workspaces.
+    cx.observe_release(&workspace_entity, move |_workspace, cx| {
+        if cx.has_global::<PillWiring>() {
+            cx.global_mut::<PillWiring>()
+                .registered
+                .retain(|registered| *registered != id);
+        }
+    })
+    .detach();
     Some(pill)
 }
 
@@ -435,3 +444,7 @@ mod review_tests;
 #[cfg(test)]
 #[path = "update_pill_slot_tests.rs"]
 mod slot_tests;
+
+#[cfg(test)]
+#[path = "update_pill_wiring_tests.rs"]
+mod wiring_tests;

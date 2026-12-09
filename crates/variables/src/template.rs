@@ -70,6 +70,31 @@ pub fn is_unmaskable_reference(text: &str) -> bool {
     })
 }
 
+/// `text` with each `{{placeholder}}` overwritten in place by a same-length GraphQL
+/// variable reference `$___…`, so a GraphQL parser reads it and its offsets still point
+/// into `text`.
+///
+/// A `{{x}}` is at least five bytes and `$____` is a valid name. A variable reference is
+/// valid in value position, where placeholders belong, and stays a plain run of
+/// characters inside a string literal.
+pub fn as_graphql_variables(text: &str) -> String {
+    let mut checked = String::with_capacity(text.len());
+    let mut cursor = 0;
+    for placeholder in placeholders(text) {
+        let range = placeholder.range;
+        checked.push_str(text.get(cursor..range.start).unwrap_or(""));
+        checked.push('$');
+        checked.extend(std::iter::repeat_n('_', range.len().saturating_sub(1)));
+        cursor = range.end;
+    }
+    checked.push_str(text.get(cursor..).unwrap_or(""));
+    checked
+}
+
+#[cfg(test)]
+#[path = "template_graphql_variables_tests.rs"]
+mod graphql_variables_tests;
+
 #[cfg(test)]
 #[path = "template_single_reference_tests.rs"]
 mod single_reference_tests;

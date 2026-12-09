@@ -589,11 +589,47 @@ async fn build_request(
     {
         // `RequestBuilder::multipart` appends its boundary-carrying `Content-Type`, and
         // a `Content-Type` is a singleton field (RFC 9110 §5.3): the user's own type is
-        // the only one sent — their choice, for their own body.
+        // the only one sent — their choice, for their own body. A `multipart/*` type
+        // without a boundary gets the body's own, or no server could split the parts.
+        let generated = request
+            .headers()
+            .get_all(CONTENT_TYPE)
+            .iter()
+            .find(|candidate| *candidate != value)
+            .cloned();
+        let value = with_boundary(value, generated.as_ref());
         request.headers_mut().remove(CONTENT_TYPE);
         request.headers_mut().insert(CONTENT_TYPE, value);
     }
     Ok(request)
+}
+
+/// `user`, a `multipart/*` type that names no boundary, with the boundary parameter of
+/// `generated` appended; any other `user` type as it is.
+fn with_boundary(user: HeaderValue, generated: Option<&HeaderValue>) -> HeaderValue {
+    let Ok(text) = user.to_str() else {
+        return user;
+    };
+    let lower = text.to_ascii_lowercase();
+    if !lower.trim_start().starts_with("multipart/") || lower.contains("boundary=") {
+        return user;
+    }
+    let boundary = generated
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| {
+            value
+                .split(';')
+                .map(str::trim)
+                .find(|parameter| parameter.to_ascii_lowercase().starts_with("boundary="))
+        });
+    match boundary {
+        Some(boundary) => HeaderValue::from_str(&format!(
+            "{}; {boundary}",
+            text.trim_end().trim_end_matches(';')
+        ))
+        .unwrap_or(user),
+        None => user,
+    }
 }
 
 /// What it takes to send an event stream's request again on a reconnect (REQ-SSE-03):
@@ -1179,3 +1215,7 @@ mod auth_redirect_tests;
 #[cfg(test)]
 #[path = "reqwest_transport_redirect_method_tests.rs"]
 mod redirect_method_tests;
+
+#[cfg(test)]
+#[path = "reqwest_transport_multipart_type_tests.rs"]
+mod multipart_type_tests;

@@ -275,7 +275,9 @@ fn resolve_body(
             form.extend_pairs(pairs);
             RequestBody::Bytes(form.finish().into_bytes())
         }
-        Body::Binary { file, .. } => RequestBody::File(PathBuf::from(file)),
+        Body::Binary { file, .. } => RequestBody::File(PathBuf::from(resolve_text(
+            file, scopes, dynamic, unresolved,
+        )?)),
         Body::FormData { fields, .. } => {
             let mut multipart = Vec::new();
             // A disabled field is not sent, so it resolves to nothing (REQ-HTTP-04).
@@ -372,3 +374,7 @@ mod req_http_09_tests;
 #[cfg(test)]
 #[path = "pipeline_network_tests.rs"]
 mod network_tests;
+
+#[cfg(test)]
+#[path = "pipeline_binary_tests.rs"]
+mod binary_tests;

@@ -165,43 +165,73 @@ fn kind_keyword(kind: TypeKind) -> &'static str {
     }
 }
 
-/// The members of `ty`, under a heading starting with `title`.
+/// The members of `ty`, under a heading starting with `title`. A type with more than
+/// one kind of member (an interface's fields and possible types) labels each kind.
 fn type_members(ty: &SchemaType, title: &str, rows: &mut Vec<DocsRow>) {
     let name = ty.name.clone().unwrap_or_default();
     rows.push(DocsRow::Heading(
         format!("{title} {name}").trim().to_string().into(),
     ));
-    for field in &ty.fields {
-        rows.push(DocsRow::Member {
+    let groups = member_groups(ty);
+    let labelled = groups.len() > 1;
+    for (group_title, members) in groups {
+        if labelled {
+            rows.push(DocsRow::Heading(SharedString::new_static(group_title)));
+        }
+        rows.extend(members);
+    }
+}
+
+/// `ty`'s members by kind, each kind under its own heading, in schema order; kinds
+/// the type has none of are left out.
+fn member_groups(ty: &SchemaType) -> Vec<(&'static str, Vec<DocsRow>)> {
+    let name = ty.name.clone().unwrap_or_default();
+    let fields = ty
+        .fields
+        .iter()
+        .map(|field| DocsRow::Member {
             name: field.name.clone().into(),
             field_of: Some(name.clone()),
             ty: type_link(&field.ty),
             detail: None,
             deprecation: field.deprecation.clone().map(Into::into),
             argument: false,
-        });
-    }
-    rows.extend(ty.input_fields.iter().map(argument_row));
-    for value in &ty.enum_values {
-        rows.push(DocsRow::Member {
+        })
+        .collect();
+    let input_fields = ty.input_fields.iter().map(argument_row).collect();
+    let values = ty
+        .enum_values
+        .iter()
+        .map(|value| DocsRow::Member {
             name: value.name.clone().into(),
             field_of: None,
             ty: None,
             detail: None,
             deprecation: value.deprecation.clone().map(Into::into),
             argument: false,
-        });
-    }
-    for possible in &ty.possible_types {
-        rows.push(DocsRow::Member {
+        })
+        .collect();
+    let possible_types = ty
+        .possible_types
+        .iter()
+        .map(|possible| DocsRow::Member {
             name: possible.to_string().into(),
             field_of: None,
             ty: type_link(possible),
             detail: None,
             deprecation: None,
             argument: false,
-        });
-    }
+        })
+        .collect();
+    [
+        ("FIELDS", fields),
+        ("INPUT FIELDS", input_fields),
+        ("VALUES", values),
+        ("POSSIBLE TYPES", possible_types),
+    ]
+    .into_iter()
+    .filter(|(_, members): &(&str, Vec<DocsRow>)| !members.is_empty())
+    .collect()
 }
 
 /// The Docs column of one GraphQL tab.
@@ -560,17 +590,9 @@ impl GraphQlDocs {
             match self.stack.last() {
                 Some(DocsPage::Type(name)) => {
                     if let Some(ty) = schema.type_named(name) {
-                        let title = match ty.kind {
-                            TypeKind::Enum => "VALUES",
-                            TypeKind::InputObject => "INPUT FIELDS",
-                            TypeKind::Union => "POSSIBLE TYPES",
-                            _ => "FIELDS",
-                        };
-                        let mut members = Vec::new();
-                        type_members(ty, "", &mut members);
-                        if members.len() > 1 {
+                        for (title, members) in member_groups(ty) {
                             rows.push(DocsRow::Heading(SharedString::new_static(title)));
-                            rows.extend(members.into_iter().skip(1));
+                            rows.extend(members);
                         }
                     }
                 }
@@ -1053,3 +1075,7 @@ fn render_kind_badge(kind: &'static str, cx: &App) -> impl IntoElement {
 #[cfg(test)]
 #[path = "graphql_docs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "graphql_docs_member_kinds_tests.rs"]
+mod member_kinds_tests;

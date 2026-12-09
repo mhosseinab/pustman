@@ -1344,3 +1344,7 @@ mod placeholder_gutter_tests;
 #[cfg(test)]
 #[path = "text_area_context_menu_tests.rs"]
 mod context_menu_tests;
+
+#[cfg(test)]
+#[path = "text_area_caret_boundary_tests.rs"]
+mod caret_boundary_tests;
