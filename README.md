@@ -21,6 +21,8 @@ The Postman workflow, without Electron, an account, or telemetry. <br>Your works
 [Build from source](#build-from-source) ·
 [Contributing](CONTRIBUTING.md)
 
+<a href="https://apps.microsoft.com/detail/9pns6sdkl7b3"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Download from the Microsoft Store"></a>
+
 <br>
 
 <img src="site/screenshots/request-editor.png" alt="Pustman's request editor with a response" width="900">
@@ -128,6 +130,8 @@ Download a build for your platform from [Releases](https://github.com/mhosseinab
 | 🐧 Linux x86_64 | `.deb` for Debian/Ubuntu, or a `.tar.gz` with a desktop-entry installer |
 | 🍎 macOS (Apple silicon) | `.dmg` |
 | 🪟 Windows x86_64 | installer (`-setup.exe`) or `.zip` |
+
+On Windows you can also install from the [Microsoft Store](https://apps.microsoft.com/detail/9pns6sdkl7b3), which keeps Pustman updated for you.
 
 ## Keyboard shortcuts
 

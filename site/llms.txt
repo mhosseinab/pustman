@@ -14,5 +14,6 @@
 - [Website](https://mhosseinab.github.io/pustman/)
 - [Source code](https://github.com/mhosseinab/pustman)
 - [Downloads (GitHub Releases)](https://github.com/mhosseinab/pustman/releases)
+- [Microsoft Store (Windows)](https://apps.microsoft.com/detail/9pns6sdkl7b3)
 - [Open issues](https://github.com/mhosseinab/pustman/issues): written for AI coding agents; most name the files to change, the fix and the tests to keep passing.
 - [Agent guide for contributors](https://github.com/mhosseinab/pustman/blob/main/AGENTS.md)
