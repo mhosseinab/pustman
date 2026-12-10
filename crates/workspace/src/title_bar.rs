@@ -422,8 +422,9 @@ fn is_runnable(
     restore_focus: &FocusHandle,
     globally: &[Box<dyn Action>],
     window: &Window,
+    cx: &App,
 ) -> bool {
-    window.is_action_available_in(action, restore_focus)
+    window.is_action_available_in(action, restore_focus, cx)
         || globally
             .iter()
             .any(|available| available.as_any().type_id() == action.as_any().type_id())
@@ -450,7 +451,7 @@ fn populate(
                 ..
             } => {
                 let runnable =
-                    !disabled && is_runnable(action.as_ref(), restore_focus, globally, window);
+                    !disabled && is_runnable(action.as_ref(), restore_focus, globally, window, cx);
                 menu = if runnable {
                     let action = action.boxed_clone();
                     let target = restore_focus.clone();

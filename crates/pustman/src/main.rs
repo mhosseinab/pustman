@@ -9,7 +9,10 @@
 
 use std::time::Instant;
 
-use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui::{
+    App, AppContext, AsyncApp, Bounds, Task, TitlebarOptions, WindowBounds, WindowHandle,
+    WindowOptions, px, size,
+};
 use workspace::Workspace;
 
 fn main() {
@@ -20,11 +23,15 @@ fn main() {
         .with_assets(ui::assets())
         .run(move |cx| {
             pustman::init(cx);
-            if let Err(error) = open_workspace(cx, startup_trace, started) {
-                // There is no window to show a toast on, so stderr is the only report left.
-                eprintln!("pustman: could not open the workspace window: {error}");
-                std::process::exit(1);
-            }
+            let opening = open_workspace(cx, startup_trace, started);
+            cx.spawn(async move |cx| {
+                if let Err(error) = attach_workspace(opening, cx).await {
+                    // There is no window to show a toast on, so stderr is the only report left.
+                    eprintln!("pustman: could not open the workspace window: {error}");
+                    std::process::exit(1);
+                }
+            })
+            .detach();
         });
 }
 
@@ -37,7 +44,11 @@ fn main() {
 const MIN_WINDOW_WIDTH_PX: f32 = 720.;
 const MIN_WINDOW_HEIGHT_PX: f32 = 480.;
 
-fn open_workspace(cx: &mut App, startup_trace: bool, started: Instant) -> anyhow::Result<()> {
+fn open_workspace(
+    cx: &mut App,
+    startup_trace: bool,
+    started: Instant,
+) -> Task<anyhow::Result<WindowHandle<Workspace>>> {
     cx.on_window_closed(|cx, _window_id| {
         if cx.windows().is_empty() {
             cx.quit();
@@ -56,7 +67,7 @@ fn open_workspace(cx: &mut App, startup_trace: bool, started: Instant) -> anyhow
             None
         }
     };
-    let window = cx.open_window(
+    cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
@@ -77,10 +88,20 @@ fn open_workspace(cx: &mut App, startup_trace: bool, started: Instant) -> anyhow
             }
             workspace
         },
-    )?;
+    )
+}
 
-    let workspace = window.entity(cx)?;
-    pustman::StartupProblems::attach_workspace(&workspace, cx);
-    cx.activate(true);
-    Ok(())
+/// Once the window `opening` resolves to is open, point the startup problems at its
+/// workspace and bring the app to the front.
+async fn attach_workspace(
+    opening: Task<anyhow::Result<WindowHandle<Workspace>>>,
+    cx: &mut AsyncApp,
+) -> anyhow::Result<()> {
+    let window = opening.await?;
+    cx.update(|cx| {
+        let workspace = window.entity(cx)?;
+        pustman::StartupProblems::attach_workspace(&workspace, cx);
+        cx.activate(true);
+        Ok(())
+    })
 }

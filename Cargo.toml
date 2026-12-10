@@ -47,13 +47,14 @@ grpc_client = { path = "crates/grpc_client" }
 updates = { path = "crates/updates" }
 
 #
-# GPUI, pinned to one Zed revision. All three must share the rev: mixed revs compile
-# two gpuis and fail with confusing type mismatches.
+# GPUI, from crates.io (https://github.com/zed-industries/gpui). `gpui`,
+# `gpui_platform` and `gpui_util` move together: they are published as one release.
 #
 
-gpui = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec", features = ["font-kit", "wayland", "x11"] }
-gpui_tokio = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec" }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+gpui_util = "0.3.0"
+gpui_tokio = { path = "crates/gpui_tokio" }
 
 #
 # Third-party
@@ -177,3 +178,14 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Fixes from GPUI's README ("Optional Dependency Patches") for bugs in transitive
+# dependencies that Cargo cannot take from gpui's own manifest.
+[patch.crates-io]
+# Linux: GPUI runs every foreground task as a calloop idle callback, so a burst of them
+# (a streaming response, a busy WebSocket) could starve input and redraws; this caps
+# idle callbacks at about 10 ms per dispatch. Not in any calloop release.
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+# Linux: wgpu falls back to EGL when Vulkan is unavailable; some drivers report
+# EGL_SUCCESS after a failed call, which panics the app instead of returning an error.
+khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }

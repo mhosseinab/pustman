@@ -1,0 +1,24 @@
+# crates/gpui_tokio — runs futures on a Tokio runtime and hands their results back as
+# GPUI tasks. Vendored from Zed (Apache-2.0) when GPUI moved to its own repository and
+# this crate stayed behind; see the header of src/gpui_tokio.rs.
+
+[package]
+name = "gpui_tokio"
+version.workspace = true
+edition.workspace = true
+publish = false
+license = "Apache-2.0"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/gpui_tokio.rs"
+doctest = false
+test = false
+
+[dependencies]
+anyhow.workspace = true
+gpui.workspace = true
+gpui_util.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }

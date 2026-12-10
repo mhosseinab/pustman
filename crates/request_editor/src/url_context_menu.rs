@@ -50,7 +50,7 @@ pub(crate) fn extension(bar: WeakEntity<UrlBar>) -> MenuExtension {
         let selection = snapshot.selected_text.clone();
         let url_is_empty = url.is_empty();
         let mut menu = menu.separator();
-        if window.is_action_available_in(&CopyAsCurl, field) {
+        if window.is_action_available_in(&CopyAsCurl, field, cx) {
             let clipboard_is_curl = cx
                 .read_from_clipboard()
                 .and_then(|item| item.text())

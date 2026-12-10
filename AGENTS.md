@@ -1,7 +1,7 @@
 # Pustman — Contributor Guide
 
 Pustman is a native, GPU-accelerated API client (a Rust port of the Postman workflow) built on
-[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the UI framework behind the Zed editor.
+[GPUI](https://github.com/zed-industries/gpui), the UI framework behind the Zed editor.
 Zed is our reference implementation for "how a large Rust desktop app should be built". When unsure how
 to structure something, find the equivalent in Zed and follow its shape — and reuse its code where it fits
 (see [Licensing](#licensing)).
@@ -33,22 +33,25 @@ globs match it.**
 ## Toolchain & dependencies
 
 - Rust **1.100.0**, `edition = "2024"`, rustfmt `style_edition = "2024"` (toolchain pinned in `rust-toolchain.toml`; `style_edition` in `rustfmt.toml`).
-- GPUI is consumed as a **git dependency pinned to one Zed revision**. All patterns and snippets in this
-  repo were verified against Zed commit `0cc1ffb6b324165ec173a016c5548520c1eeb7ec` (Zed main, 2026-11-19).
-  `gpui` 0.2.2 is on crates.io, but `gpui_platform` and `gpui_tokio` are not, so pin all three together:
+- GPUI comes from **crates.io**, published from its own repository
+  (<https://github.com/zed-industries/gpui>, Apache-2.0). All patterns and snippets in this repo were
+  verified against `gpui` **0.3.0** (tag `v0.3.0`, commit `531fd5df2f7fb9c6f8406f885c5254dfa5755ba9`).
+  `gpui`, `gpui_platform` and `gpui_util` are released together, so bump them together:
 
   ```toml
   [workspace.dependencies]
-  gpui          = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec" }
-  gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec", features = ["font-kit", "wayland", "x11"] }
-  gpui_tokio    = { git = "https://github.com/zed-industries/zed", rev = "0cc1ffb6b324165ec173a016c5548520c1eeb7ec" }
+  gpui          = "0.3.0"
+  gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+  gpui_util     = "0.3.0"
+  gpui_tokio    = { path = "crates/gpui_tokio" }   # vendored from Zed; GPUI's repo does not ship it
   ```
 
-  Bump the rev deliberately, in its own commit, and re-check the skills' API notes when you do.
+  Bump the version deliberately, in its own commit, and re-check the skills' API notes when you do.
+  GPUI tracks the latest stable Rust, so a bump may need a toolchain bump too. The root `Cargo.toml`
+  carries the `[patch.crates-io]` fixes from GPUI's README that apply to our platforms.
 - Linux build needs system packages for `xkbcommon`, `xkbcommon-x11`, `wayland-client`, `x11-xcb`,
-  `vulkan`, `fontconfig`, `freetype2` (see Zed's `script/linux` for the canonical list).
-- Reference source: `git clone --depth 1 https://github.com/zed-industries/zed` then
-  `git -C zed fetch --depth 1 origin 0cc1ffb6b324165ec173a016c5548520c1eeb7ec && git -C zed checkout FETCH_HEAD`.
+  `vulkan`, `fontconfig`, `freetype2` (see GPUI's `docs/src/platforms/linux.md` for the canonical list).
+- Reference source: `git clone --depth 1 --branch v0.3.0 https://github.com/zed-industries/gpui`.
 
 ## Commands
 
@@ -94,6 +97,7 @@ crates/
   secrets/              # OS keychain SecretStore (KeyringStore; MemorySecretStore in tests)
   console/              # console entries, ring buffer, HAR export, redaction
   git/                  # thin git CLI wrapper (smol::process): status, diff, commit, pull, push, branch
+  gpui_tokio/           # Tokio runtime bridge for GPUI tasks, vendored from Zed (Apache-2.0)
   pustman_actions/      # every action + default keymaps; feature crates implement handlers
   websocket_client/     # WebSocket sessions (no GPUI views)
   grpc_client/          # gRPC calls and reflection (no GPUI views)
@@ -192,8 +196,9 @@ Docs ship with the code they describe: a doc edit lands in the same commit as th
 
 ## Licensing
 
-Pustman is licensed **GPL-3.0-or-later** (`LICENSE`, adopted by the owner on 2026-12-04). Zed's
-crates may therefore be used directly: the Apache-2.0 ones (`gpui`, `gpui_platform`, `gpui_tokio`,
+Pustman is licensed **GPL-3.0-or-later** (`LICENSE`, adopted by the owner on 2026-12-04). GPUI
+(`gpui`, `gpui_platform`, `gpui_util`) is Apache-2.0 and comes from its own repository via crates.io.
+Zed's crates may also be used directly: the Apache-2.0 ones (`gpui_tokio`, vendored as `crates/gpui_tokio`,
 `http_client`, `reqwest_client`, `collections`, `util`, `refineable`) and the GPL-3.0 ones (`ui`, `theme`,
 `workspace`, `settings`, `git_ui`, `picker`, `editor`, …) alike. When copying or adapting Zed source, keep its
 copyright notice, add a header comment naming the Zed file and pinned revision it came from, and keep

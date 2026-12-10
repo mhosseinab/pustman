@@ -161,7 +161,11 @@ fn init_updates(cx: &mut App, real_config: bool) {
     if !real_config {
         return;
     }
-    let transport = http_engine::ReqwestTransport::new(gpui_tokio::Tokio::handle(cx));
+    // `init_http_client` already told the user when the runtime failed to start.
+    let Some(runtime) = gpui_tokio::Tokio::try_handle(cx) else {
+        return;
+    };
+    let transport = http_engine::ReqwestTransport::new(runtime);
     let checker = updates::init(
         Arc::new(transport),
         settings::paths::user_settings_file(),
@@ -194,9 +198,9 @@ impl Global for UpdatesWiring {}
 /// over the tokio runtime `gpui_tokio` owns. Installing it is this app-level
 /// wiring decision (`send`'s `Decision:`): `request_editor::init` has no transport to
 /// build a client from, and tests install one backed by `FakeTransport` instead. Nothing
-/// here reports to [`StartupProblems`]: the one step that can fail is
-/// `gpui_tokio::init`, which panics when the OS refuses the runtime's threads, and the
-/// app cannot run without that runtime — the gRPC and Socket.IO editors read it too.
+/// here reports to [`StartupProblems`] except `gpui_tokio::init`, which fails when the OS
+/// refuses the runtime's threads: without that runtime no request can be sent, so the
+/// client, cookie and history wiring are skipped and the user is told why.
 ///
 /// `console`: `console::watch` records every cancellation this client reports
 /// (REQ-HTTP-12). Its [`Subscription`] lives in [`ConsoleWiring`] for the app's lifetime
@@ -212,7 +216,14 @@ impl Global for UpdatesWiring {}
 /// installed by [`init_history_recording`] when [`AppStore`] lands — exactly once per
 /// client.
 fn init_http_client(cx: &mut App) {
-    gpui_tokio::init(cx);
+    if let Err(error) = gpui_tokio::init(cx) {
+        log::error!("network runtime failed to start: {error:#}");
+        StartupProblems::push(
+            cx,
+            format!("requests cannot be sent: the network runtime failed to start ({error})"),
+        );
+        return;
+    }
     let jar = Arc::new(Mutex::new(http_engine::CookieJar::new()));
     cx.set_global(AppCookieJar(Arc::clone(&jar)));
     // The keychain the network settings' secrets live in: a manual proxy's
