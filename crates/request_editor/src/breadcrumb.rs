@@ -365,7 +365,6 @@ pub(crate) fn breadcrumb_row(
                                 .on_click(on_save),
                         ),
                 )
-                .child(KeyBinding::for_action(&Save))
                 .children(on_copy_curl.map(|on_copy_curl| {
                     div()
                         .debug_selector(|| BREADCRUMB_CURL_SELECTOR.to_string())

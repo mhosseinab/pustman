@@ -99,10 +99,11 @@ impl Tooltip {
 
     /// Fold the full value of a truncated control into this tooltip, so the value is
     /// always readable (`references/components.md`: every truncated text carries its full
-    /// value). The value becomes the meta line — "what the value is" — unless this tooltip
-    /// already *is* the value. The key hint is kept.
+    /// value). The value becomes the meta line — "what the value is" — unless the title
+    /// already reads it in full ("Save this request" on a "Save" button), where a second
+    /// line would only repeat it. The key hint is kept.
     pub(crate) fn with_full_value(mut self, value: SharedString) -> Self {
-        if self.title != value {
+        if !self.title.to_lowercase().contains(&value.to_lowercase()) {
             self.meta = Some(match self.meta {
                 Some(meta) => format!("{value} — {meta}").into(),
                 None => value,
@@ -229,3 +230,7 @@ impl RenderOnce for Tooltip {
 #[cfg(test)]
 #[path = "tooltip_press_tests.rs"]
 mod press_tests;
+
+#[cfg(test)]
+#[path = "tooltip_full_value_tests.rs"]
+mod full_value_tests;
