@@ -20,8 +20,8 @@ description: Scaffold or extend a Pustman workspace crate the Zed way — Cargo.
 name = "environment_picker"
 version = "0.1.0"
 edition.workspace = true
-publish = false
-license = "<project license>"
+publish.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

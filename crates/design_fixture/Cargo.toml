@@ -5,7 +5,8 @@
 name = "design_fixture"
 version.workspace = true
 edition.workspace = true
-publish = false
+publish.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

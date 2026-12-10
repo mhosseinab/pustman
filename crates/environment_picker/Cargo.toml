@@ -8,7 +8,8 @@
 name = "environment_picker"
 version.workspace = true
 edition.workspace = true
-publish = false
+publish.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true

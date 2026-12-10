@@ -6,7 +6,7 @@
 name = "gpui_tokio"
 version.workspace = true
 edition.workspace = true
-publish = false
+publish.workspace = true
 license = "Apache-2.0"
 
 [lints]

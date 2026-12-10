@@ -6,7 +6,8 @@
 name = "pustman"
 version.workspace = true
 edition.workspace = true
-publish = false
+publish.workspace = true
+license.workspace = true
 build = "build.rs"
 
 [lints]

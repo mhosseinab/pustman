@@ -7,7 +7,8 @@
 name = "workspace_store"
 version.workspace = true
 edition.workspace = true
-publish = false
+publish.workspace = true
+license.workspace = true
 
 [lints]
 workspace = true
