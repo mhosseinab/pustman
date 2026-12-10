@@ -88,7 +88,7 @@ disallowed-methods = [
 style_edition = "2024"
 # rust-toolchain.toml
 [toolchain]
-channel = "1.98.1"
+channel = "1.100.0"
 components = ["rustfmt", "clippy"]
 ```
 

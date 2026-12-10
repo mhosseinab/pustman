@@ -32,7 +32,7 @@ globs match it.**
 
 ## Toolchain & dependencies
 
-- Rust **1.98.1**, `edition = "2024"`, rustfmt `style_edition = "2024"` (toolchain pinned in `rust-toolchain.toml`; `style_edition` in `rustfmt.toml`).
+- Rust **1.100.0**, `edition = "2024"`, rustfmt `style_edition = "2024"` (toolchain pinned in `rust-toolchain.toml`; `style_edition` in `rustfmt.toml`).
 - GPUI is consumed as a **git dependency pinned to one Zed revision**. All patterns and snippets in this
   repo were verified against Zed commit `0cc1ffb6b324165ec173a016c5548520c1eeb7ec` (Zed main, 2026-11-19).
   `gpui` 0.2.2 is on crates.io, but `gpui_platform` and `gpui_tokio` are not, so pin all three together:
