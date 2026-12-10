@@ -7,20 +7,21 @@ description: Build Pustman's native Rust UI with GPUI using Zed's architecture a
 
 GPUI is a GPU-rendered, immediate-mode-*rendering*, retained-*state* UI framework. Views (`Entity<T>`
 that `impl Render`) own state; every frame they rebuild a cheap element tree styled with Tailwind-like
-methods. Zed (commit `0cc1ffb6`) is our reference app. Follow its shapes; adapting its code is allowed (AGENTS.md › Licensing).
+methods. GPUI is `gpui` 0.3.0 from crates.io (<https://github.com/zed-industries/gpui>); Zed is our reference app. Follow its shapes; adapting its code is allowed (AGENTS.md › Licensing).
 
 ## Framework docs first
 
 Before writing or reviewing UI code, look up the GPUI API you are about to use. Don't work from memory:
 
 1. **<https://gpui.rs/>** and its examples (<https://gpui.rs/examples>) for patterns: layout, styling, events, focus.
-   gpui.rs tracks Zed `main`, which is what we pin (Zed `0cc1ffb6`). The app boots with
+   gpui.rs tracks the gpui repo's `main`, which can be ahead of the 0.3.0 we pin. The app boots with
    `gpui_platform::application().run(...)`.
-2. **The pinned source** for exact signatures: `~/.cargo/git/checkouts/zed-*/0cc1ffb/crates/gpui` after a build,
+2. **The pinned source** for exact signatures: `~/.cargo/registry/src/*/gpui-0.3.0` after a build,
    or the clone recipe in AGENTS.md. `cargo check` has the final word.
 
-**Do not use Context7 or docs.rs for GPUI.** They index the crates.io `gpui` 0.2.2 from October 2025. Its API is
-a year behind ours (for example `Application::new()` instead of `gpui_platform::application()`). When gpui.rs and
+**Do not use Context7 for GPUI**; it can index older releases such as `gpui` 0.2.2 (October 2025), whose API is
+a year behind ours (for example `Application::new()` instead of `gpui_platform::application()`). docs.rs for
+`gpui` 0.3.0 matches what we pin. When gpui.rs and
 this skill disagree, check the pinned source, then fix the stale one.
 
 ## Mental model in 8 lines

@@ -5,7 +5,7 @@ description: Define GPUI actions, register handlers, bind keys via per-platform 
 
 # Actions & keymaps
 
-Verified against Zed `0cc1ffb6`. Every user-facing command is an action. Buttons, menus, keybindings
+Verified against `gpui` 0.3.0 (gpui repo tag `v0.3.0`). `window.is_action_available_in(action, focus, cx)` takes `cx` and also counts app-level handlers. Every user-facing command is an action. Buttons, menus, keybindings
 and the command palette all dispatch the same action.
 
 ## 1. Declare

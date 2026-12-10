@@ -1,6 +1,6 @@
 # GPUI fundamentals
 
-Verified against Zed `0cc1ffb6`. All snippets are original Pustman-style examples; they are shape
+Verified against `gpui` 0.3.0 (gpui repo tag `v0.3.0`). All snippets are original Pustman-style examples; they are shape
 references and were not compiled in isolation — adapt imports to our `ui::prelude::*`.
 
 ## Contexts
@@ -159,7 +159,7 @@ fn cancel_send(&mut self, _: &CancelRequest, _: &mut Window, cx: &mut Context<Se
 
 - `cx.spawn` runs on the foreground (UI) thread between awaits; never do CPU-heavy or blocking work in it.
 - `cx.background_spawn(async move { … })` for CPU work (pretty-printing a 5 MB JSON body, parsing a collection).
-- `gpui_tokio::Tokio::spawn(cx, fut)` for tokio-only libraries (reqwest). Call `gpui_tokio::init(cx)` in `main`.
+- `gpui_tokio::Tokio::spawn(cx, fut)` for tokio-only libraries (reqwest). Call `gpui_tokio::init(cx)` at startup; it returns `Result` (our vendored crate, `crates/gpui_tokio`), so surface its error.
 - `.detach_and_log_err(cx)` for fire-and-forget fallible work; prefer surfacing errors to the user.
 - `Task::ready(value)` when an API returns a task but the answer is already known.
 
@@ -244,7 +244,7 @@ list(self.list_state.clone(), cx.processor(|this, ix: usize, _window, cx| this.r
 ```rust
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
-        gpui_tokio::init(cx);
+        gpui_tokio::init(cx).log_err();             // pustman reports this as a startup problem
         settings::init(cx);
         theme::init(cx);
         ui::init(cx);
@@ -257,12 +257,17 @@ fn main() {
         cx.bind_keys(keymap::load_default(cx));   // from assets/keymaps/default-<os>.json
 
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-        cx.open_window(
+        // `open_window` returns a `Task`: the window exists once it resolves.
+        let opening = cx.open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
             |window, cx| cx.new(|cx| Workspace::new(window, cx)),
-        )
-        .log_err();                                 // never unwrap in main either: show a native dialog on failure
-        cx.activate(true);
+        );
+        cx.spawn(async move |cx| {
+            opening.await?;                         // never unwrap in main either: report the failure
+            cx.update(|cx| cx.activate(true));
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
     });
 }
 ```

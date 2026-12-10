@@ -5,7 +5,7 @@ description: Write deterministic GPUI tests for Pustman views, actions, async ta
 
 # GPUI testing
 
-Verified against Zed `0cc1ffb6` (`crates/gpui/src/app/test_context.rs`, `src/executor.rs`,
+Verified against `gpui` 0.3.0 (gpui repo tag `v0.3.0`: `crates/gpui/src/app/test_context.rs`, `src/executor.rs`,
 `examples/testing.rs`). Write the failing test first. Look up APIs in gpui.rs and the pinned source
 first; never Context7/docs.rs for GPUI (see `rust-gpui-ui-ux` "Framework docs first").
 
@@ -57,7 +57,7 @@ fn init_test(cx: &mut TestAppContext) {
   responses, can delay via the GPUI timer or fail with DNS/TLS/timeout errors). No real network in unit tests.
 - Test cancellation: start send, dispatch `CancelRequest`, `run_until_parked`, assert the fake saw a dropped future
   and the view shows "Cancelled".
-- Tokio-backed code: integration tests that truly need tokio initialize `gpui_tokio::init(cx)`; keep them few.
+- Tokio-backed code: integration tests that truly need tokio initialize `gpui_tokio::init(cx)?` (it returns the runtime's build error) or `gpui_tokio::init_from_handle`; keep them few.
 
 ## Failure triage
 

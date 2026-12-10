@@ -11,7 +11,7 @@ The Postman workflow, without Electron, an account, or telemetry. <br>Your works
 [![Version](https://img.shields.io/github/v/tag/mhosseinab/pustman?sort=semver&label=version)](https://github.com/mhosseinab/pustman/tags)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)](rust-toolchain.toml)
-[![Built on GPUI](https://img.shields.io/badge/UI-GPUI-8A2BE2)](https://github.com/zed-industries/zed/tree/main/crates/gpui)
+[![Built on GPUI](https://img.shields.io/badge/UI-GPUI-8A2BE2)](https://github.com/zed-industries/gpui)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](#install)
 [![Open issues](https://img.shields.io/github/issues/mhosseinab/pustman)](https://github.com/mhosseinab/pustman/issues)
 
@@ -185,5 +185,5 @@ explains how the code is organised and the rules it follows.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Pustman is built on [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui)
+[GPL-3.0-or-later](LICENSE). Pustman is built on [GPUI](https://github.com/zed-industries/gpui)
 from the Zed editor. It is not affiliated with or endorsed by Postman, Inc.
